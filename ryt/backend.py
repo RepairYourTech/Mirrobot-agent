@@ -27,7 +27,7 @@ from ryt.snapshot import extract_snapshot, MAX_ARCHIVE
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 LOCK = load_json((HERE / 'locks.json').read_text())
-MODEL = 'openai/glm-5.3-flash'
+MODEL = 'openai/glm-5.4'
 
 
 class SafeRedirect(urllib.request.HTTPRedirectHandler):

@@ -12,7 +12,7 @@ It provides complete diff chunks, immutable exact-head/base snapshots, and previ
 bot findings to OpenCode. The bounded diff packet is verified in the actual initial model request; revisited
 pages carry independent delivery receipts. The model must submit structured file
 analysis/findings through the MCP interface. The only approved model is
-GLM-5.3-Flash/max; the b.ai Qwen fallback was removed (RepairYourTech#2710).
+GLM-5.4/max; the b.ai Qwen fallback was removed (RepairYourTech#2710).
 The existing PR-Agent library is retained ONLY as the proven GitHub diff/formatting/
 inline-publication adapter, not as the mandatory review's inference engine.
 
@@ -81,7 +81,7 @@ limits; linked requirements, trusted repository guidance and prior findings are
 paginated rather than silently omitted. Assistant-generated text cannot forge a
 tool receipt. Prior finding count/body limits remain explicitly disclosed.
 
-The provider output allowance is 32K, within the documented Flash128K maximum;
+The provider output allowance is 32K, within the documented GLM-5.4 128K maximum output;
 input+output remains within RYT128K policy. The previous16K cap could terminate
 long maximum-reasoning responses. Truncation still fails; no partial response is
 accepted. GLM keeps maximum reasoning. Typed

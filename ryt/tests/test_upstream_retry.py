@@ -42,7 +42,7 @@ def scripted(responses):
     return open_provider
 
 
-def completion(model='glm-5.3-flash'):
+def completion(model='glm-5.4'):
     return Stream(('data: ' + json.dumps({'model': model, 'choices': [{'index': 0,
         'delta': {'role': 'assistant', 'content': 'ok'}, 'finish_reason': 'stop'}]}) +
         '\n\ndata: [DONE]\n\n').encode())
@@ -60,7 +60,7 @@ class UnixHTTPConnection(http.client.HTTPConnection):
 
 def post(bridge):
     connection = UnixHTTPConnection(bridge.socket_path)
-    body = json.dumps({'model': 'glm-5.3-flash', 'stream': True,
+    body = json.dumps({'model': 'glm-5.4', 'stream': True,
                        'messages': [{'role': 'user', 'content': 'review'}]})
     connection.request('POST', '/v1/chat/completions', body=body, headers={
         'Authorization': 'Bearer ' + bridge.token, 'Content-Type': 'application/json'})
@@ -112,7 +112,7 @@ class SameRouteRetry(unittest.TestCase):
         with ProviderBridge('synthetic', lambda text: 100) as bridge, \
                 patch('ryt.bridge.open_provider', side_effect=scripted([refusal(400, body)])), \
                 patch.object(bridge, 'wait', return_value=False):
-            connection_body = json.dumps({'model': 'glm-5.3-flash', 'stream': True, 'messages': []})
+            connection_body = json.dumps({'model': 'glm-5.4', 'stream': True, 'messages': []})
             connection = UnixHTTPConnection(bridge.socket_path)
             connection.request('POST', '/v1/chat/completions', body=connection_body,
                                headers={'Authorization': 'Bearer ' + bridge.token})

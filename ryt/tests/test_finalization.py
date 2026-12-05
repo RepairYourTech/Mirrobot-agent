@@ -15,7 +15,7 @@ from test_opencode import Stream
 
 class FinalizationContracts(unittest.TestCase):
     def test_glm_reserves_context_at_the_existing_boundary(self):
-        for selected, model in [('zai', 'glm-5.3-flash')]:
+        for selected, model in [('zai', 'glm-5.4')]:
             for tokens, finalizing in [(63487, False), (63488, True), (88194, True), (90532, True)]:
                 with self.subTest(profile=selected, tokens=tokens), ProviderBridge(
                         'synthetic', lambda text: tokens, profile_id=selected) as bridge:
@@ -42,7 +42,7 @@ class FinalizationContracts(unittest.TestCase):
 
     def test_glm_reserves_calls_and_still_enforces_hard_limits(self):
         with ProviderBridge('synthetic', lambda text: 100, max_calls=9) as bridge:
-            payload = {'model': 'glm-5.3-flash', 'stream': True, 'messages': [],
+            payload = {'model': 'glm-5.4', 'stream': True, 'messages': [],
                 'tools': [{'type': 'function', 'function': {'name': 'ryt_submit_review'}}]}
             self.assertTrue(bridge.validate(copy.deepcopy(payload))['finalization_only'])
             for _ in range(8):
@@ -68,7 +68,7 @@ class GlmFinalizationIntegration(unittest.TestCase):
             def response(request, timeout):
                 payload = json.loads(request.data)
                 requests.append(payload)
-                self.assertEqual(payload['model'], 'glm-5.3-flash')
+                self.assertEqual(payload['model'], 'glm-5.4')
                 self.assertEqual(payload['reasoning_effort'], 'max')
                 index = len(requests) - 1
                 if index < len(actions):

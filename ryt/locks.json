@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "upstream": "6c6b935eab5d0d16266df3d5c2a485b4a3b1d859",
-  "model": "openai/glm-5.3-flash",
+  "model": "openai/glm-5.4",
   "endpoint": "https://api.z.ai/api/coding/paas/v4/chat/completions",
   "reasoning_effort": "max",
   "context_tokens": 131072,

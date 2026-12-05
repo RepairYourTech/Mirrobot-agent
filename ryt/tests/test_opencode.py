@@ -30,7 +30,7 @@ class OpenCodeIntegration(unittest.TestCase):
                      ('ryt_submit_review',review())]
             def response(request, timeout):
                 payload=load_json(request.data);calls.append(payload)
-                self.assertEqual(payload['model'],'glm-5.3-flash')
+                self.assertEqual(payload['model'],'glm-5.4')
                 self.assertEqual(payload['reasoning_effort'],'max')
                 self.assertEqual(request.full_url,'https://api.z.ai/api/coding/paas/v4/chat/completions')
                 names=[tool['function']['name'] for tool in payload.get('tools',[])]
@@ -48,7 +48,7 @@ class OpenCodeIntegration(unittest.TestCase):
                 for choice in [{'index':0,'delta':delta,'finish_reason':None},
                                {'index':0,'delta':{},'finish_reason':finish}]:
                     stream.append('data: '+json.dumps({'id':'chatcmpl-mock','object':'chat.completion.chunk',
-                        'created':1700000000,'model':'glm-5.3-flash','choices':[choice]})+'\n\n')
+                        'created':1700000000,'model':'glm-5.4','choices':[choice]})+'\n\n')
                 stream.append('data: '+json.dumps({'choices':[],'usage':{'prompt_tokens':100,'completion_tokens':50,'total_tokens':150}})+'\n\n')
                 stream.append('data: [DONE]\n\n')
                 return Stream(''.join(stream).encode())
@@ -109,7 +109,7 @@ class FreshSessionIntegration(unittest.TestCase):
                 lines=[]
                 for choice in [{'index':0,'delta':delta,'finish_reason':None}, {'index':0,'delta':{},'finish_reason':finish}]:
                     lines.append('data: '+json.dumps({'id':'test','object':'chat.completion.chunk','created':1,
-                         'model':'glm-5.3-flash','choices':[choice]})+'\n\n')
+                         'model':'glm-5.4','choices':[choice]})+'\n\n')
                 lines.append('data: '+json.dumps({'choices':[],'usage':{'prompt_tokens':100,'completion_tokens':50,'total_tokens':150}})+'\n\n')
                 return Stream((''.join(lines)+'data: [DONE]\n\n').encode())
             with patch.dict(os.environ, {'OPENAI_KEY': 'SYNTHETIC-CREDENTIAL'}), patch('ryt.bridge.open_provider',side_effect=response):

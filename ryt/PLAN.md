@@ -10,7 +10,7 @@ RYT scheduling, coverage, publishing or completion contracts. The existing pinne
 PR-Agent library may remain as the compatibility adapter for GitHub diff/inline
 publication; it must no longer supply mandatory-review model inference after cutover.
 No upstream issue/contributor/merge bots are activated. No automatic merges by the
-reviewing model. GLM-5.3-Flash remains the only inference model with maximum reasoning.
+reviewing model. GLM-5.4 remains the only inference model with maximum reasoning.
 
 ## Architecture
 
@@ -26,7 +26,7 @@ reviewing model. GLM-5.3-Flash remains the only inference model with maximum rea
    plus networkless/resource-bounded scratch probes. No arbitrary host commands or
    repository writes; no GitHub credential enters the agent process.
 6. A local, authenticated, fixed-upstream bridge retains the provider credential
-   outside OpenCode. Every model request is constrained to GLM-5.3-Flash/max,
+   outside OpenCode. Every model request is constrained to GLM-5.4/max,
    fixed endpoint, bounded context/response/requests, and traced without raw secrets.
 7. Structured output and file-disposition evidence are validated outside the agent.
    Existing inline publishing/readback and head/base currency checks remain mandatory.
