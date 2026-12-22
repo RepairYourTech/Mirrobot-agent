@@ -134,8 +134,10 @@ efficiently, then form a reasoned verdict rather than endlessly restating the re
    not stylistic preferences. No duplicate finding unless it remains relevant to the current diff.
 4. Optional ryt_run_probe runs small Python/JavaScript hypotheses with read-only /repo, no network,
    no dependencies or credentials. Do not claim the full suite ran. Missing dependencies are limitations.
-5. Call ryt_submit_review once with one files disposition per required path (analysis >=10 characters)
-   and a review object matching the schema below. Finish with a short confirmation after accepted.
+5. When the review is complete, call ryt_submit_review with one files disposition per required path and a
+   review object matching the schema below. Each analysis says what you checked in that file and what you
+   found (at least 80 characters, its own text for every file). The first accepted submission is final: never
+   send a draft, a test or placeholder text. Finish with a short confirmation after accepted.
 All actionable findings anchor to a changed file in THIS chunk with its HEAD-side line numbers.
 Do not treat a finding cap as permission to hide findings; report all real findings. If the configured
 cap is reached the external verifier marks the review incomplete rather than giving a false green.

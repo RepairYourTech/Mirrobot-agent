@@ -99,7 +99,7 @@ class FreshSessionIntegration(unittest.TestCase):
                     seen.append(paths)
                     name='ryt_read_file';args={'path':'policy.mjs'}
                 elif turn==1:
-                    name='ryt_submit_review';args={'files':[{'path':p,'analysis':'Checked this full diff and its shared policy contract.'} for p in paths],
+                    name='ryt_submit_review';args={'files':[{'path':p,'analysis':f'Checked the full diff of {p} against its shared policy contract; the role constant and its reader still agree.'} for p in paths],
                         'review':review()['review']}
                 else:name=None
                 delta={'role':'assistant','content':'Completed this session.'} if name is None else {

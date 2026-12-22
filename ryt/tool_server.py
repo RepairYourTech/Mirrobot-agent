@@ -1,6 +1,7 @@
 """Minimal stdio MCP: snapshot data and sandboxed probes, never GitHub or host access."""
 import json
 from pathlib import Path
+import re
 import sys
 from ryt.common import confined, load_json, read_text, sha256, write_json
 from ryt.probe import run_probe
@@ -8,6 +9,33 @@ from ryt.probe import run_probe
 PAGE_LINES = 240
 PAGE_BYTES = 8000
 OUTPUT_BYTES = 32768
+
+# RYT issue 4850: the first accepted submission is the review, and GLM often sent a draft first ("placeholder - will be
+# replaced before final submission"), which then stood as the review of 123 of 479 files in one day. The real analyses
+# of that day had at least 170 characters and 21 different words; no draft had more than 62 characters or 9 words.
+# The control's evidence check (scripts/pr-review-substance.mjs in the application repository) applies the same rule.
+ANALYSIS_CHARACTERS, ANALYSIS_WORDS = 80, 12
+DRAFT_WORDS = 20
+DRAFT = re.compile(r'place[\s_-]*holder|lorem ipsum|\b(?:tbd|todo|fixme)\b|^\W*(?:draft|dummy|test|wip)\W*$'
+                   r'|\b(?:to|will) be (?:replaced|filled|written|completed|added|provided)\b'
+                   r'|\bnot (?:a |the |yet )?(?:final|submitting)\b|\b(?:final|real) (?:submission|disposition|review)\b', re.I)
+
+
+def different_words(text):
+    return len(set(re.findall(r'[^\W_]+', text.lower())))
+
+
+def substantive(text):
+    """Whether this text can be the review of one file. One that talks of itself as a draft needs more words."""
+    if not isinstance(text, str) or len(text.strip()) < ANALYSIS_CHARACTERS:
+        return False
+    return different_words(text) >= (DRAFT_WORDS if DRAFT.search(text) else ANALYSIS_WORDS)
+
+
+def filler(text):
+    """Whether a section or a finding is a stand-in for text. "None" and "Low" are answers; "TBD" and "..." are not."""
+    words = different_words(text)
+    return words == 0 or (words < ANALYSIS_WORDS and DRAFT.search(text) is not None)
 
 
 class SubmissionValidationError(ValueError):
@@ -53,9 +81,9 @@ TOOLS = [
   'inputSchema': schema({'query': S, 'prefix': S, 'offset': I}, ['query'])},
  {'name': 'run_probe', 'description': 'Run a bounded Python/JavaScript scratch probe with read-only /repo, NO NETWORK or credentials. No dependencies installed. Exit1 may demonstrate a bug; do not call a failed probe a passed test.',
   'inputSchema': schema({'language': {'type': 'string', 'enum': ['python', 'javascript']}, 'code': S}, ['language', 'code'])},
- {'name': 'submit_review', 'description': 'Submit the completed review once all assigned files are analyzed. Complete initial diff delivery counts; do not reread every diff just for accounting. Use exactly the declared fields. GitHub publication occurs outside the agent.',
+ {'name': 'submit_review', 'description': 'Submit the completed review once all assigned files are analyzed. Complete initial diff delivery counts; do not reread every diff just for accounting. Use exactly the declared fields. The first accepted submission is final and ends the review: never send a draft, a test or placeholder text. GitHub publication occurs outside the agent.',
   'inputSchema': schema({'files': {'type': 'array', 'minItems': 1,
-       'items': schema({'path': S, 'analysis': {'type': 'string', 'minLength': 10}}, ['path', 'analysis'])},
+       'items': schema({'path': S, 'analysis': {'type': 'string', 'minLength': ANALYSIS_CHARACTERS}}, ['path', 'analysis'])},
     'review': schema({
        'key_issues_to_review': {'type': 'array', 'items': schema({
           'relevant_file': S, 'issue_header': {'type': 'string', 'minLength': 1},
@@ -213,12 +241,17 @@ class RepositoryTools:
                 raise SubmissionValidationError('assigned_file_required', field + '.path',
                     f'{field}.path must identify an assigned file from review_context; correct this field')
             analysis = item.get('analysis')
-            if not isinstance(analysis, str) or len(analysis.strip()) < 10:
+            if not substantive(analysis):
                 raise SubmissionValidationError('file_analysis_required', field + '.analysis',
-                    f'{field}.analysis must contain at least ten characters after trimming')
+                    f'{field}.analysis must say what you checked in this file and what you found, in at least '
+                    f'{ANALYSIS_CHARACTERS} characters and {ANALYSIS_WORDS} different words. Nothing was submitted. '
+                    'An accepted submission is final, so send the complete review, not a draft')
         if sorted(item['path'] for item in files) != sorted(self.diffs):
             raise SubmissionValidationError('file_dispositions_mismatch', 'files',
                 'files must contain exactly one substantive disposition per assigned file; no missing or duplicate entries')
+        if len({' '.join(item['analysis'].split()).lower() for item in files}) != len(files):
+            raise SubmissionValidationError('file_analysis_repeated', 'files',
+                'every file needs its own analysis; the same text was given for more than one file')
         review = args['review']
         if not isinstance(review, dict):
             raise SubmissionValidationError('review_object_required', 'review',
@@ -245,6 +278,10 @@ class RepositoryTools:
                     field = f'review.key_issues_to_review[{index}].{key}'
                     raise SubmissionValidationError('finding_text_required', field,
                         f'{field} must be a nonempty string; preserve the finding and correct this field')
+            if filler(issue['issue_content']):
+                field = f'review.key_issues_to_review[{index}].issue_content'
+                raise SubmissionValidationError('finding_text_required', field,
+                    f'{field} is a draft; describe the defect, or leave the finding out if there is none')
             start = finding_line(issue, 'start_line', index, 1)
             finding_line(issue, 'end_line', index, start)
         for key in ('security_concerns', 'risk_level', 'merge_recommendation'):
@@ -252,6 +289,9 @@ class RepositoryTools:
                 field = 'review.' + key
                 raise SubmissionValidationError('review_section_required', field,
                     f'{field} must be a nonempty string; preserve the findings and correct this section')
+            if filler(review[key]):
+                raise SubmissionValidationError('review_section_required', 'review.' + key,
+                    f'review.{key} is a draft; preserve the findings and write this section')
         record = {'schema': 1, 'review': review, 'files': files,
                   'coverage': {p: {'sha256': sha256(t), 'lines': len(t.splitlines()),
                                     'delivered_lines': len(self.coverage[p])} for p, t in self.diffs.items()}}
@@ -265,7 +305,11 @@ class RepositoryTools:
             review = args.get('review')
             findings = review.get('key_issues_to_review') if isinstance(review, dict) else None
             if isinstance(findings, list) and findings:
-                self.finding_count_attempted = max(self.finding_count_attempted, len(findings))
+                # A draft's stand-in finding is not a finding: counting it would refuse a real review that has none.
+                attempted = [item for item in findings if not (isinstance(item, dict) and
+                             isinstance(item.get('issue_content'), str) and item['issue_content'].strip() and
+                             filler(item['issue_content']))]
+                self.finding_count_attempted = max(self.finding_count_attempted, len(attempted))
         spec = next((tool['inputSchema'] for tool in TOOLS if tool['name'] == name), None)
         if (spec is None or not isinstance(args, dict) or set(args)-set(spec['properties']) or
                 set(spec['required'])-set(args)):
