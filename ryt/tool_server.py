@@ -13,7 +13,7 @@ OUTPUT_BYTES = 32768
 # RYT issue 4850: the first accepted submission is the review, and GLM often sent a draft first ("placeholder - will be
 # replaced before final submission"), which then stood as the review of 123 of 479 files in one day. The real analyses
 # of that day had at least 170 characters and 21 different words; no draft had more than 62 characters or 9 words.
-# The control's evidence check (scripts/pr-review-substance.mjs in the application repository) applies the same rule.
+# The control's evidence check (scripts/pr-review-mirrobot-evidence.mjs in the application repository) applies the same rule.
 ANALYSIS_CHARACTERS, ANALYSIS_WORDS = 80, 12
 DRAFT_WORDS = 20
 DRAFT = re.compile(r'place[\s_-]*holder|lorem ipsum|\b(?:tbd|todo|fixme)\b|^\W*(?:draft|dummy|test|wip)\W*$'
