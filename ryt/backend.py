@@ -1,5 +1,6 @@
 """Mirrobot/OpenCode reasoning backend; RYT retains its proven GitHub publisher."""
 import asyncio
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -181,7 +182,7 @@ Do not return the review only as chat text: submit through the structured tool; 
 '''
 
 
-def sandbox_command(binary, data, work, output, bridge_socket, profile_id='zai'):
+def sandbox_command(binary, data, work, output, bridge_socket, profile_id='zai', snapshots=None):
     selected = profile(profile_id)
     command = base_sandbox()
     # The engine gets its own network namespace. A trusted relay inside that
@@ -191,8 +192,11 @@ def sandbox_command(binary, data, work, output, bridge_socket, profile_id='zai')
     bridge_socket = Path(bridge_socket)
     command += ['--ro-bind', str(ROOT), '/engine', '--ro-bind', str(binary), '/opencode',
                 '--ro-bind', str(data), '/data', '--ro-bind', str(bridge_socket.parent), '/bridge',
-                '--bind', str(work), '/work', '--bind', str(output), '/evidence',
-                '--chdir', '/work', '--clearenv']
+                '--bind', str(work), '/work', '--bind', str(output), '/evidence']
+    # Sessions of one review may run side by side: each has its own diffs and context, over the same two snapshots.
+    for revision in ('head', 'base') if snapshots else ():
+        command += ['--ro-bind', str(snapshots / revision), '/data/' + revision]
+    command += ['--chdir', '/work', '--clearenv']
     variables = {'PATH': '/usr/bin:/bin', 'HOME': '/work', 'LANG': 'C.UTF-8',
         'XDG_CONFIG_HOME': '/work/config', 'XDG_DATA_HOME': '/work/share', 'XDG_CACHE_HOME': '/work/cache',
         'OPENCODE_CONFIG': '/work/opencode.json', 'OPENCODE_DISABLE_PROJECT_CONFIG': 'true',
@@ -269,11 +273,11 @@ def validate_session_output(session_root, requests):
 
 
 def execute_agent(binary, data, session_root, api_key, count_tokens, trusted_policy="", timeout_seconds=None,
-                  *, profile_id='zai', max_calls=64, max_tools=384):
+                  *, profile_id='zai', max_calls=64, max_tools=384, snapshots=None):
     session_root = secure_active_session(session_root)
     try:
         return _execute_agent(binary, data, session_root, api_key, count_tokens, trusted_policy, timeout_seconds,
-            profile_id=profile_id, max_calls=max_calls, max_tools=max_tools)
+            profile_id=profile_id, max_calls=max_calls, max_tools=max_tools, snapshots=snapshots)
     except Exception as error:
         # The process heartbeat precedes final receipt validation. Retain errors
         # from that validation too, using fixed codes rather than exception text.
@@ -286,7 +290,7 @@ def execute_agent(binary, data, session_root, api_key, count_tokens, trusted_pol
 
 
 def _execute_agent(binary, data, session_root, api_key, count_tokens, trusted_policy="", timeout_seconds=None,
-                   *, profile_id='zai', max_calls=64, max_tools=384):
+                   *, profile_id='zai', max_calls=64, max_tools=384, snapshots=None):
     selected = profile(profile_id)
     session_root = secure_active_session(session_root)
     work = session_root / 'work'; output = session_root / 'evidence'
@@ -310,7 +314,7 @@ def _execute_agent(binary, data, session_root, api_key, count_tokens, trusted_po
         request_path.write_text(bridge.input_packet(packet, output / 'prefill.json'))
         last_progress = 0
         with stdout_path.open('wb') as stdout, stderr_path.open('wb') as stderr, request_path.open('rb') as stdin:
-            process = subprocess.Popen(sandbox_command(binary, data, work, output, bridge_socket, profile_id),
+            process = subprocess.Popen(sandbox_command(binary, data, work, output, bridge_socket, profile_id, snapshots),
                 stdin=stdin, stdout=stdout, stderr=stderr,
                 env={'PATH': '/usr/bin:/bin'}, start_new_session=True)
             try:
@@ -365,6 +369,10 @@ def _execute_agent(binary, data, session_root, api_key, count_tokens, trusted_po
 
 
 class ReviewBackend:
+    # How many sessions the caller runs side by side. It shares out the review's time, and nothing else: a caller that
+    # sets it gives each session its own copy of this object, whose evidence and provider pool are its own.
+    lanes = 1
+
     def __init__(self, reviewer, evidence, chunks):
         self.reviewer = reviewer; self.evidence = evidence
         self.deadline = time.monotonic() + LOCK['review_timeout_seconds']
@@ -452,15 +460,18 @@ class ReviewBackend:
 
     async def predict(self, index, chunk):
         session = self.root / ('session-' + str(index)); session.mkdir(mode=0o700)
-        write_json(self.data / 'diffs.json', dict(chunk))
-        write_json(self.data / 'context.json', self.context_for(chunk))
+        inputs = session / 'data'; inputs.mkdir(mode=0o700)
+        for revision in ('head', 'base'):
+            (inputs / revision).mkdir()  # where the sandbox mounts the shared snapshots
+        write_json(inputs / 'diffs.json', dict(chunk))
+        write_json(inputs / 'context.json', self.context_for(chunk))
         try:
             if not hasattr(self, 'provider_pool'):
                 self.provider_pool = ProviderPool(routes(os.environ))
-            result, telemetry = await asyncio.to_thread(execute_with_pool, execute_agent,
-                self.binary, self.data, session, self.provider_pool, self.reviewer.token_handler.count_tokens,
+            result, telemetry = await asyncio.to_thread(execute_with_pool, partial(execute_agent, snapshots=self.data),
+                self.binary, inputs, session, self.provider_pool, self.reviewer.token_handler.count_tokens,
                 self.reviewer.vars.get('extra_instructions', ''),
-                session_budget(self.deadline, len(self.chunks)-index))
+                session_budget(self.deadline, -(-(len(self.chunks)-index) // self.lanes)))
         except Exception as error:
             # Only fixed diagnostic codes from this trusted backend are retained,
             # not raw provider responses, prompts, tool arguments or credentials.
