@@ -58,7 +58,7 @@ class ContextBoundaries(unittest.TestCase):
         review=spec['properties']['review']
         self.assertEqual(set(review['required']),{'key_issues_to_review','security_concerns','risk_level','merge_recommendation'})
         self.assertEqual(review['properties']['key_issues_to_review']['items']['properties']['start_line']['minimum'],1)
-        self.assertEqual(spec['properties']['files']['items']['properties']['analysis']['minLength'],10)
+        self.assertEqual(spec['properties']['files']['items']['properties']['analysis']['minLength'],80)
 
 
     def test_long_prior_body_can_be_read_without_a_single_escaped_json_line(self):

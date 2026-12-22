@@ -1,0 +1,52 @@
+{
+ "analysis": {
+  "refused": [
+   "placeholder",
+   "PLACEHOLDER",
+   "Placeholder - will be replaced",
+   "Placeholder \u2014 will be replaced before final submission.",
+   "__RYT_INLINE_ANALYSIS_PLACEHOLDER__",
+   "placeholder - not yet submitting",
+   "REJECTED placeholder",
+   "See review object.",
+   "NOT A FINAL DISPOSITION - see note",
+   "STAGED VERIFICATION - see final submission",
+   "Superseded - real disposition follows in the final submission.",
+   "",
+   "   ",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. Reviewed. ",
+   "Read this file and found no problem in it.",
+   "Placeholder text for this file, which will be replaced with the full analysis once the whole review is ready.",
+   "I read it all and it is ok as far as I can see at the end."
+  ],
+  "accepted": [
+   "Adds `#[cfg(test)] mod inventory_tenant_test;` in alphabetical position between fingerprint_test and inventory_test. The target file exists and is itself gated.",
+   "Only change is fn -> pub(crate) on query_param. The function is an unchanged first-match percent-decoder, and its two callers pass the same query string as before.",
+   "The search field's placeholder now reads from the translation table; both languages carry the key, and the label that screen readers announce is a separate string that did not change."
+  ]
+ },
+ "text": {
+  "refused": [
+   "",
+   "...",
+   "-",
+   "Placeholder",
+   "PLACEHOLDER",
+   "TBD",
+   "todo",
+   "draft",
+   "test",
+   "Will be replaced before the final submission."
+  ],
+  "accepted": [
+   "None",
+   "N/A",
+   "Low",
+   "Low: documentation only.",
+   "Safe to merge once the pull request leaves draft.",
+   "None found in the assigned changes.",
+   "[P3] The placeholder of the search field is not translated, so a Spanish visitor sees an English sentence there."
+  ]
+ }
+}

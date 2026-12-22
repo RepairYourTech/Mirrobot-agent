@@ -29,7 +29,7 @@ def fixture(root):
 
 
 def review():
-    return {'files': [{'path': 'auth.mjs', 'analysis': 'Inspected the authorization contract and callers.'}],
+    return {'files': [{'path': 'auth.mjs', 'analysis': 'Inspected the authorization contract and its callers: the guard is awaited and every query keeps its owner filter.'}],
             'review': {'key_issues_to_review': [], 'security_concerns': 'None', 'risk_level': 'Low',
                        'merge_recommendation': 'No issues identified after inspection.'}}
 
