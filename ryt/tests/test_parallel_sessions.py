@@ -126,7 +126,7 @@ class ParallelEngineIntegration(unittest.TestCase):
                 delta = {'role': 'assistant', 'content': 'Done.'} if name is None else {
                     'role': 'assistant', 'tool_calls': [{'index': 0, 'id': nonce + str(turn), 'type': 'function',
                                                          'function': {'name': name, 'arguments': json.dumps(args)}}]}
-                lines = ['data: ' + json.dumps({'id': 'test', 'object': 'chat.completion.chunk', 'created': 1, 'model': 'glm-5.4',
+                lines = ['data: ' + json.dumps({'id': 'test', 'object': 'chat.completion.chunk', 'created': 1, 'model': 'glm-5.3-flash',
                                                 'choices': [choice]}) + '\n\n'
                          for choice in ({'index': 0, 'delta': delta, 'finish_reason': None},
                                         {'index': 0, 'delta': {}, 'finish_reason': 'stop' if name is None else 'tool_calls'})]

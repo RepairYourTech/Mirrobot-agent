@@ -120,15 +120,15 @@ class Boundaries(unittest.TestCase):
 
     def test_bridge_enforces_model_reasoning_budget_and_terminal_events(self):
         with ProviderBridge('TEST-NOT-A-KEY',lambda x:len(x)//4) as bridge:
-            payload={'model':'glm-5.4','messages':[],'stream':True,'reasoning_effort':'low','max_tokens':50000}
+            payload={'model':'glm-5.3-flash','messages':[],'stream':True,'reasoning_effort':'low','max_tokens':50000}
             record=bridge.validate(payload)
             self.assertEqual(payload['reasoning_effort'],'max');self.assertEqual(payload['max_tokens'],32768)
-            bridge.observe(record,b'data: {"choices":[{"finish_reason":"tool_calls"}],"model":"glm-5.4"}')
+            bridge.observe(record,b'data: {"choices":[{"finish_reason":"tool_calls"}],"model":"glm-5.3-flash"}')
             self.assertEqual(record['finish_reasons'],['tool_calls'])
             with self.assertRaises(ValueError):bridge.observe(record,b'data: {"choices":[{"finish_reason":"length"}]}')
             with self.assertRaises(ValueError):bridge.validate({'model':'other','messages':[],'stream':True})
         with ProviderBridge('TEST',lambda _:150000) as bridge:
-            with self.assertRaises(ValueError):bridge.validate({'model':'glm-5.4','messages':[],'stream':True})
+            with self.assertRaises(ValueError):bridge.validate({'model':'glm-5.3-flash','messages':[],'stream':True})
         with self.assertRaises(ValueError):ProviderBridge('TEST',len,endpoint='https://elsewhere.invalid')
 
     def test_engine_config_has_no_builtin_write_network_or_sharing_tools(self):
@@ -221,14 +221,14 @@ class AdditionalBoundaries(unittest.TestCase):
 
     def test_wrong_reported_model_and_error_stream_rejected(self):
         with ProviderBridge('TEST',len) as bridge:
-            record=bridge.validate({'model':'glm-5.4','messages':[],'stream':True})
+            record=bridge.validate({'model':'glm-5.3-flash','messages':[],'stream':True})
             for line in [b'data: {"error":{"code":"quota"}}',b'data: {"model":"other"}']:
                 with self.assertRaises(ValueError):bridge.observe(record,line)
 
     def test_bridge_request_limit(self):
         with ProviderBridge('TEST',len) as bridge:
-            for _ in range(64):bridge.validate({'model':'glm-5.4','messages':[],'stream':True})
-            with self.assertRaises(ValueError):bridge.validate({'model':'glm-5.4','messages':[],'stream':True})
+            for _ in range(64):bridge.validate({'model':'glm-5.3-flash','messages':[],'stream':True})
+            with self.assertRaises(ValueError):bridge.validate({'model':'glm-5.3-flash','messages':[],'stream':True})
 
     def test_tool_failure_is_recorded_and_cannot_fabricate_coverage(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -269,9 +269,9 @@ class PrefillBoundaries(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, ProviderBridge('TEST',lambda _:100) as bridge:
             path=Path(temp)/'receipt.json';packet={'diffs':{'x':'line1\nline2\n'},'context':{}}
             text=bridge.input_packet(packet,path)
-            with self.assertRaises(ValueError):bridge.validate({'model':'glm-5.4','messages':[{'role':'assistant','content':text}],'stream':True})
-            with self.assertRaises(ValueError):bridge.validate({'model':'glm-5.4','messages':[{'role':'user','content':text.replace('line1','changed')}],'stream':True})
-            record=bridge.validate({'model':'glm-5.4','messages':[{'role':'user','content':text}],'stream':True})
+            with self.assertRaises(ValueError):bridge.validate({'model':'glm-5.3-flash','messages':[{'role':'assistant','content':text}],'stream':True})
+            with self.assertRaises(ValueError):bridge.validate({'model':'glm-5.3-flash','messages':[{'role':'user','content':text.replace('line1','changed')}],'stream':True})
+            record=bridge.validate({'model':'glm-5.3-flash','messages':[{'role':'user','content':text}],'stream':True})
             self.assertEqual(record['prefilled_files']['x'],{'sha256':sha256('line1\nline2\n'),'lines':2})
             self.assertEqual(load_json(path.read_text()),record['prefilled_files'])
 
@@ -334,7 +334,7 @@ class ProviderCompletionBoundaries(unittest.TestCase):
     def test_terminal_reason_is_recorded_before_length_rejection(self):
         from ryt.diagnostics import BridgeFailure, safe_failure
         with ProviderBridge('FAKE-NO-SECRET',len) as bridge:
-            record=bridge.validate({'model':'glm-5.4','messages':[],'stream':True})
+            record=bridge.validate({'model':'glm-5.3-flash','messages':[],'stream':True})
             with self.assertRaises(BridgeFailure) as caught:
                 bridge.observe(record,b'data: {"choices":[{"finish_reason":"length"}],"usage":{"completion_tokens":32768}}')
             self.assertEqual(safe_failure(caught.exception),'finish_length')
@@ -343,12 +343,12 @@ class ProviderCompletionBoundaries(unittest.TestCase):
 
     def test_output_and_combined_context_bounds_match_pinned_engine_config(self):
         from ryt.bridge import OUTPUT_TOKENS, CONTEXT_TOKENS
-        self.assertEqual(agent_config('http://127.0.0.1:1','fake')['provider']['openai']['models']['glm-5.4']['limit']['output'],OUTPUT_TOKENS)
+        self.assertEqual(agent_config('http://127.0.0.1:1','fake')['provider']['openai']['models']['glm-5.3-flash']['limit']['output'],OUTPUT_TOKENS)
         with ProviderBridge('FAKE',lambda _:CONTEXT_TOKENS-OUTPUT_TOKENS-1023) as bridge:
-            with self.assertRaises(ValueError): bridge.validate({'model':'glm-5.4','messages':[],'stream':True})
+            with self.assertRaises(ValueError): bridge.validate({'model':'glm-5.3-flash','messages':[],'stream':True})
         for limit in [True,0,-1,'32768']:
             with ProviderBridge('FAKE',len) as bridge,self.assertRaises(ValueError):
-                bridge.validate({'model':'glm-5.4','messages':[],'stream':True,'max_completion_tokens':limit})
+                bridge.validate({'model':'glm-5.3-flash','messages':[],'stream':True,'max_completion_tokens':limit})
 
 
 class ReviewClassificationContract(unittest.TestCase):

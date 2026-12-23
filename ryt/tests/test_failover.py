@@ -58,9 +58,9 @@ class FailoverExecution(unittest.TestCase):
             self.assertEqual(policy, 'trusted-policy')
             if key == 'glm':
                 write_json(session / 'progress.json', {'failure_code': 'HTTP_429',
-                    'provider_requests': [{'model': 'glm-5.4'}], 'tool_events': [{}]})
+                    'provider_requests': [{'model': 'glm-5.3-flash'}], 'tool_events': [{}]})
                 raise ValueError('arbitrary text must not enter evidence')
-            return {'complete': True}, {'provider_requests': [{'model': 'glm-5.4'}], 'tool_events': [{}]}
+            return {'complete': True}, {'provider_requests': [{'model': 'glm-5.3-flash'}], 'tool_events': [{}]}
         with tempfile.TemporaryDirectory() as temp:
             result, telemetry = execute_with_pool(execute, Path('/binary'), Path('/same-snapshot'),
                 Path(temp), pool, len, 'trusted-policy', 60)

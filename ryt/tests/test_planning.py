@@ -69,7 +69,7 @@ class InitialRequestBudget(unittest.TestCase):
         for tokens,accepted in [(49152,True),(49153,False)]:
             with tempfile.TemporaryDirectory() as temp,ProviderBridge('SYNTHETIC',lambda _:tokens) as bridge:
                 packet=bridge.input_packet({'diffs':{'x':'diff'}},Path(temp)/'receipt.json')
-                payload={'model':'glm-5.4','messages':[{'role':'user','content':packet}],'stream':True}
+                payload={'model':'glm-5.3-flash','messages':[{'role':'user','content':packet}],'stream':True}
                 if accepted:
                     record=bridge.validate(payload)
                     self.assertEqual(record['remaining_input_tokens'],48128)
@@ -84,7 +84,7 @@ class InitialRequestBudget(unittest.TestCase):
         import copy
         original=[{'role':'system','content':'Original policy'}, {'role':'user','content':'All original data'}]
         with ProviderBridge('SYNTHETIC',lambda _:60000) as bridge:
-            payload={'model':'glm-5.4','messages':copy.deepcopy(original),'stream':True}
+            payload={'model':'glm-5.3-flash','messages':copy.deepcopy(original),'stream':True}
             bridge.validate(payload)
             self.assertEqual(payload['messages'][1:],original)
             self.assertIn('RYT SESSION CONTEXT',payload['messages'][0]['content'])

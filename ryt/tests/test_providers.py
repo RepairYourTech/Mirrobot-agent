@@ -11,19 +11,19 @@ class ProviderContracts(unittest.TestCase):
     def test_review_model_pin_is_one_value_across_profile_lock_and_agent_config(self):
         from ryt import backend
         selected = profile('zai')
-        self.assertEqual(selected.model, 'glm-5.4')
-        self.assertEqual(backend.LOCK['model'], 'openai/glm-5.4')
-        self.assertEqual(backend.MODEL, 'openai/glm-5.4')
+        self.assertEqual(selected.model, 'glm-5.3-flash')
+        self.assertEqual(backend.LOCK['model'], 'openai/glm-5.3-flash')
+        self.assertEqual(backend.MODEL, 'openai/glm-5.3-flash')
         config = backend.agent_config('http://127.0.0.1:1', 'synthetic')
-        self.assertEqual(config['model'], 'openai/glm-5.4')
-        self.assertEqual(list(config['provider']['openai']['models']), ['glm-5.4'])
+        self.assertEqual(config['model'], 'openai/glm-5.3-flash')
+        self.assertEqual(list(config['provider']['openai']['models']), ['glm-5.3-flash'])
         self.assertEqual(selected.reasoning_effort, 'max')
         self.assertTrue(selected.thinking_enabled)
 
     def test_glm_reserves_context_for_submission_without_dropping_input(self):
         import copy
         def payload():
-            return {'model': 'glm-5.4', 'stream': True,
+            return {'model': 'glm-5.3-flash', 'stream': True,
                 'messages': [{'role': 'user', 'content': 'complete immutable review packet'}],
                 'tools': [{'type': 'function', 'function': {'name': name}} for name in
                           ('ryt_read_file', 'ryt_search', 'ryt_submit_review')]}
@@ -48,7 +48,7 @@ class ProviderContracts(unittest.TestCase):
 
     def test_glm_uses_remaining_call_allocation_to_reserve_submission_turns(self):
         with ProviderBridge('synthetic', lambda text: 100, max_calls=9) as bridge:
-            payload = {'model': 'glm-5.4', 'stream': True, 'messages': [],
+            payload = {'model': 'glm-5.3-flash', 'stream': True, 'messages': [],
                 'tools': [{'type': 'function', 'function': {'name': name}} for name in
                           ('ryt_read_file', 'ryt_submit_review')]}
             bridge.validate(payload)
@@ -68,7 +68,7 @@ class ProviderContracts(unittest.TestCase):
 
     def test_glm_profile_forces_maximum_reasoning_and_preserves_budgets(self):
         with ProviderBridge('synthetic', lambda text: 100) as bridge:
-            payload = {'model': 'glm-5.4', 'messages': [], 'stream': True,
+            payload = {'model': 'glm-5.3-flash', 'messages': [], 'stream': True,
                 'enable_thinking': False, 'reasoning_effort': 'none', 'max_tokens': 99999}
             record = bridge.validate(payload)
             self.assertNotIn('enable_thinking', payload)

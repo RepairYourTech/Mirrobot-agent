@@ -36,7 +36,7 @@ class EngineTerminalCompatibility(unittest.TestCase):
                 else:
                     delta = {'role': 'assistant', 'content': 'Review submitted.'}
                     finish = 'stop'
-                return Stream(('data: ' + json.dumps({'model': 'glm-5.4', 'choices': [{
+                return Stream(('data: ' + json.dumps({'model': 'glm-5.3-flash', 'choices': [{
                     'index': 0, 'delta': delta, 'finish_reason': finish}]}) + '\n\ndata: [DONE]\n\n').encode())
             with patch('ryt.bridge.open_provider', side_effect=response):
                 try:
@@ -68,7 +68,7 @@ class EngineTerminalCompatibility(unittest.TestCase):
             session = root / 'session'
             session.mkdir()
             def response(request, timeout):
-                return Stream(('data: ' + json.dumps({'model': 'glm-5.4', 'choices': [{
+                return Stream(('data: ' + json.dumps({'model': 'glm-5.3-flash', 'choices': [{
                     'index': 0, 'delta': {'role': 'assistant', 'content': 'No tool submission.'},
                     'finish_reason': 'stop'}]}) + '\n\ndata: [DONE]\n\n').encode())
             with patch('ryt.bridge.open_provider', side_effect=response), self.assertRaises(ValueError):
@@ -121,7 +121,7 @@ class EngineTerminalCompatibility(unittest.TestCase):
                         'type': 'function', 'function': {'name': name, 'arguments': json.dumps(arguments)}}]}
                 else:
                     delta = {'role': 'assistant', 'content': 'Review submitted.'}
-                chunks = [json.dumps({'model': 'glm-5.4', 'choices': [choice]}) for choice in
+                chunks = [json.dumps({'model': 'glm-5.3-flash', 'choices': [choice]}) for choice in
                     [{'index': 0, 'delta': delta, 'finish_reason': None},
                      {'index': 0, 'delta': {}, 'finish_reason': 'stop'}]]
                 return Stream((''.join('data: ' + chunk + '\n\n' for chunk in chunks)
@@ -155,7 +155,7 @@ class EngineTerminalCompatibility(unittest.TestCase):
             def response(request, timeout):
                 payload = load_json(request.data)
                 self.assertEqual(request.full_url, 'https://api.z.ai/api/coding/paas/v4/chat/completions')
-                self.assertEqual(payload['model'], 'glm-5.4')
+                self.assertEqual(payload['model'], 'glm-5.3-flash')
                 self.assertEqual(payload['reasoning_effort'], 'max')
                 self.assertNotIn('enable_thinking', payload)
                 requests.append(payload)
@@ -181,7 +181,7 @@ class EngineTerminalCompatibility(unittest.TestCase):
             self.assertEqual(set(result['coverage']), {'auth.mjs'})
             self.assertTrue(all(request['finish_reasons'] == ['stop'] for request in evidence['provider_requests']))
             self.assertTrue(any(message['role'] == 'tool' for message in requests[-1]['messages']))
-            self.assertEqual(evidence['model'], 'openai/glm-5.4')
+            self.assertEqual(evidence['model'], 'openai/glm-5.3-flash')
             self.assertIs(evidence['thinking_enabled'], True)
             self.assertIn('ryt_read_file', [tool['function']['name'] for tool in requests[0]['tools']])
             self.assertEqual([tool['function']['name'] for tool in requests[1]['tools']], ['ryt_submit_review'])

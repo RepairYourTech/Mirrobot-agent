@@ -119,7 +119,7 @@ class SubmissionShapeEngine(unittest.TestCase):
                         delta = {'role': 'assistant', 'content': 'Review submitted.'}
                     choices = [{'index': 0, 'delta': delta, 'finish_reason': None},
                                {'index': 0, 'delta': {}, 'finish_reason': 'stop'}]
-                    chunks = ['data: ' + json.dumps({'model': 'glm-5.4', 'choices': [choice]})
+                    chunks = ['data: ' + json.dumps({'model': 'glm-5.3-flash', 'choices': [choice]})
                               + '\n\n' for choice in choices]
                     return Stream((''.join(chunks) + 'data: [DONE]\n\n').encode())
                 with patch('ryt.bridge.open_provider', side_effect=response):

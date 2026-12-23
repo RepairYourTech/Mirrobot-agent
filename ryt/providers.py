@@ -12,7 +12,7 @@ class Profile:
 
 
 PROFILES = {
-    'zai': Profile('zai', 'glm-5.4', 'https://api.z.ai/api/coding/paas/v4/chat/completions', 'max', True),
+    'zai': Profile('zai', 'glm-5.3-flash', 'https://api.z.ai/api/coding/paas/v4/chat/completions', 'max', True),
 }
 RETRYABLE = frozenset({'HTTP_429', 'HTTP_500', 'HTTP_502', 'HTTP_503', 'HTTP_504',
                        'TimeoutError', 'ConnectionError', 'transport_URLError'})
