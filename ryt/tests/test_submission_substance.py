@@ -23,7 +23,7 @@ class SubmissionSubstance(unittest.TestCase):
 
     def test_the_shared_cases(self):
         # The control repeats these cases against its own copy of the rule and checks the same digest.
-        self.assertEqual(sha256(CASES), '7d34f6971c418968e5d4d1555eef9c7168e323a0d8fc72b7a2f53a1ef5781ef6')
+        self.assertEqual(sha256(CASES), 'a2186cf29a50db128117a08d5da859173bba62525c1b775da214ac327dfa3776')
         cases = load_json(CASES)
         for text in cases['analysis']['refused']:
             self.assertFalse(substantive(text), text)
@@ -70,6 +70,46 @@ class SubmissionSubstance(unittest.TestCase):
                 draft['review'][key] = 'Placeholder'
                 self.refused(tools, draft, 'review_section_required', 'review.' + key)
                 self.assertTrue(tools.call('submit_review', review())['accepted'])
+
+    def test_a_section_or_finding_that_calls_the_submission_unfinished_is_refused(self):
+        # RYT issue 5186: these were long enough to pass as text.
+        text = 'Do not treat this attempt as a verdict; final submission to follow after completing assigned reads.'
+        for key in ('security_concerns', 'risk_level', 'merge_recommendation', 'relevant_tests'):
+            with self.subTest(key=key), tempfile.TemporaryDirectory() as temp:
+                tools = tools_for(Path(temp))
+                draft = copy.deepcopy(review())
+                draft['review'][key] = text
+                self.refused(tools, draft, 'review_section_required', 'review.' + key)
+                self.assertTrue(tools.call('submit_review', review())['accepted'])
+        for key in ('issue_header', 'issue_content'):
+            with self.subTest(key=key), tempfile.TemporaryDirectory() as temp:
+                tools = tools_for(Path(temp))
+                draft = candidate()
+                draft['review']['key_issues_to_review'][0][key] = 'Erroneous probe submission, superseded by the real review'
+                self.refused(tools, draft, 'finding_text_required', f'review.key_issues_to_review[0].{key}')
+                # It was no finding, so a clean review may follow.
+                self.assertEqual(tools.call('submit_review', review())['findings'], 0)
+
+    def test_a_title_may_speak_of_the_products_own_drafts(self):
+        for title in ('Placeholder is not translated', 'Draft is lost when the tab closes', 'Rejected submission stays public'):
+            with self.subTest(title=title), tempfile.TemporaryDirectory() as temp:
+                tools = tools_for(Path(temp))
+                real = candidate()
+                real['review']['key_issues_to_review'][0]['issue_header'] = title
+                self.assertTrue(tools.call('submit_review', real)['accepted'])
+
+    def test_the_refusal_quotes_the_words_and_says_what_to_send(self):
+        with tempfile.TemporaryDirectory() as temp:
+            tools = tools_for(Path(temp))
+            draft = review()
+            draft['files'][0]['analysis'] += ' The genuine disposition follows in a later call.'
+            with self.assertRaises(SubmissionValidationError) as caught:
+                tools.call('submit_review', draft)
+            self.assertIn('genuine disposition', str(caught.exception))
+            self.assertIn('no later call', str(caught.exception))
+            # Nothing of the text itself reaches the published diagnostics.
+            self.assertEqual(tools.events[-1]['validation'],
+                             {'code': 'file_analysis_required', 'field': 'files[0].analysis'})
 
     def test_two_files_cannot_share_one_analysis(self):
         with tempfile.TemporaryDirectory() as temp:

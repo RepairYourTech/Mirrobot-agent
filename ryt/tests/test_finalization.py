@@ -14,31 +14,51 @@ from test_opencode import Stream
 
 
 class FinalizationContracts(unittest.TestCase):
-    def test_glm_reserves_context_at_the_existing_boundary(self):
-        for selected, model in [('zai', 'glm-5.3-flash')]:
-            for tokens, finalizing in [(63487, False), (63488, True), (88194, True), (90532, True)]:
-                with self.subTest(profile=selected, tokens=tokens), ProviderBridge(
-                        'synthetic', lambda text: tokens, profile_id=selected) as bridge:
-                    payload = {'model': model, 'stream': True,
-                        'messages': [{'role': 'user', 'content': 'complete immutable assigned diffs'},
-                            {'role': 'assistant', 'content': 'Prior supported finding must be retained.'}],
-                        'tools': [{'type': 'function', 'function': {'name': name}}
-                            for name in ('ryt_read_file', 'ryt_submit_review')]}
-                    messages = copy.deepcopy(payload['messages'])
-                    record = bridge.validate(payload)
-                    self.assertEqual(record['finalization_only'], finalizing)
-                    self.assertEqual(payload['messages'][1:], messages)
-                    self.assertEqual(payload['max_tokens'], 32768)
-                    self.assertEqual(record['remaining_input_tokens'], 97280 - tokens)
-                    if finalizing:
-                        self.assertEqual([t['function']['name'] for t in payload['tools']], ['ryt_submit_review'])
-                        self.assertEqual(payload['tool_choice'],
-                            {'type': 'function', 'function': {'name': 'ryt_submit_review'}})
-                        self.assertIn('never invent a clean result', payload['messages'][0]['content'])
-                        bridge.count_tokens = lambda text: 100
-                        self.assertTrue(bridge.validate(payload)['finalization_only'])
-                    else:
-                        self.assertEqual(len(payload['tools']), 2)
+    def test_the_reading_tools_close_after_a_warning(self):
+        # RYT issue 5186: they used to close at 63488 tokens without one, and GLM asked for its next file through the
+        # submission. Now that is where the warning starts, and the tools stay for another 32768 tokens.
+        for tokens, warned, finalizing in [(63487, False, False), (63488, True, False), (96255, True, False),
+                                           (96256, False, True), (120962, False, True), (123300, False, True)]:
+            with self.subTest(tokens=tokens), ProviderBridge('synthetic', lambda text: tokens) as bridge:
+                payload = {'model': 'glm-5.3-flash', 'stream': True,
+                    'messages': [{'role': 'user', 'content': 'complete immutable assigned diffs'},
+                        {'role': 'assistant', 'content': 'Prior supported finding must be retained.'}],
+                    'tools': [{'type': 'function', 'function': {'name': name}}
+                        for name in ('ryt_read_file', 'ryt_submit_review')]}
+                messages = copy.deepcopy(payload['messages'])
+                record = bridge.validate(payload)
+                notice = payload['messages'][0]['content']
+                self.assertEqual(record['finalization_only'], finalizing)
+                self.assertEqual(payload['messages'][1:], messages)
+                self.assertEqual(payload['max_tokens'], 32768)
+                self.assertEqual(record['remaining_input_tokens'], 130048 - tokens)
+                self.assertEqual('WRAP UP' in notice, warned)
+                self.assertEqual('FINALIZATION PHASE' in notice, finalizing)
+                if warned:
+                    self.assertIn(f'in about {96256 - tokens} more input tokens', notice)
+                if finalizing:
+                    self.assertEqual([t['function']['name'] for t in payload['tools']], ['ryt_submit_review'])
+                    self.assertEqual(payload['tool_choice'],
+                        {'type': 'function', 'function': {'name': 'ryt_submit_review'}})
+                    self.assertIn('never invent a clean result', notice)
+                    self.assertIn('cannot read a file', notice)
+                    bridge.count_tokens = lambda text: 100
+                    self.assertTrue(bridge.validate(payload)['finalization_only'])
+                else:
+                    self.assertEqual(len(payload['tools']), 2)
+                    self.assertNotIn('tool_choice', payload)
+
+    def test_the_last_calls_are_announced_too(self):
+        with ProviderBridge('synthetic', lambda text: 100, max_calls=14) as bridge:
+            payload = {'model': 'glm-5.3-flash', 'stream': True, 'messages': [],
+                'tools': [{'type': 'function', 'function': {'name': 'ryt_submit_review'}}]}
+            seen = []
+            for _ in range(7):
+                sent = copy.deepcopy(payload)
+                record = bridge.validate(sent)
+                seen.append('closed' if record['finalization_only'] else
+                            'warned' if 'WRAP UP' in sent['messages'][0]['content'] else 'open')
+            self.assertEqual(seen, ['open', 'warned', 'warned', 'warned', 'warned', 'closed', 'closed'])
 
     def test_glm_reserves_calls_and_still_enforces_hard_limits(self):
         with ProviderBridge('synthetic', lambda text: 100, max_calls=9) as bridge:
@@ -49,7 +69,7 @@ class FinalizationContracts(unittest.TestCase):
                 bridge.validate(copy.deepcopy(payload))
             with self.assertRaisesRegex(ValueError, 'call_limit'):
                 bridge.validate(copy.deepcopy(payload))
-        with ProviderBridge('synthetic', lambda text: 97281) as bridge:
+        with ProviderBridge('synthetic', lambda text: 130049) as bridge:
             with self.assertRaisesRegex(ValueError, 'context_limit'):
                 bridge.validate(copy.deepcopy(payload))
 

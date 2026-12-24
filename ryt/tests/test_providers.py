@@ -31,7 +31,7 @@ class ProviderContracts(unittest.TestCase):
             initial = payload()
             bridge.validate(initial)
             self.assertEqual(len(initial['tools']), 3)
-            bridge.count_tokens = lambda text: 70000
+            bridge.count_tokens = lambda text: 100000
             full = payload()
             messages = copy.deepcopy(full['messages'])
             bridge.validate(full)
@@ -76,7 +76,7 @@ class ProviderContracts(unittest.TestCase):
             self.assertEqual(payload['max_tokens'], 32768)
             self.assertEqual((record['provider'], record['reasoning_effort']), ('zai', 'max'))
             self.assertIs(record['thinking_enabled'], True)
-            self.assertEqual(record['remaining_input_tokens'], 131072 - 32768 - 1024 - 100)
+            self.assertEqual(record['remaining_input_tokens'], 163840 - 32768 - 1024 - 100)
             with self.assertRaises(ValueError):
                 bridge.observe(record, ('data: ' + json.dumps({'model': 'qwen3.8-flash'})).encode())
 

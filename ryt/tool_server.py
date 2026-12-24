@@ -21,13 +21,31 @@ DRAFT = re.compile(r'place[\s_-]*holder|lorem ipsum|\b(?:tbd|todo|fixme)\b|^\W*(
                    r'|\bnot (?:a |the |yet )?(?:final|submitting)\b|\b(?:final|real) (?:submission|disposition|review)\b', re.I)
 
 
+# RYT issue 5186: a longer text can say the same thing, "findings are being finalized and the real complete review follows
+# in a later call". One that calls its own submission unfinished is refused at any length. None of the 832 real analyses
+# of 2026-12-23 and 24 matches; the ten that match were all stand-ins.
+UNFINISHED = re.compile('|'.join([
+    r'\b(?:real|genuine|final|erroneous|probe|placeholder|separate\s+(?:full|complete))[\s-]+(?:[\w-]+\s+){0,2}'
+    r'(?:submission|disposition)s?\b',
+    r'\b(?:this|my)\s+(?:partial|rejected|draft|premature|incomplete|early|first)\s+(?:submission|disposition|attempt)\b',
+    r'\bthis\s+attempt\b(?=[^.]{0,40}\b(?:verdict|review)\b)|\bsubmission\s+attempt\b',
+    r'\bnot\s+(?:this\s+\w+\s+)?(?:as\s+)?(?:(?:a|the|my)\s+)?(?:final|real|complete)\s+(?:review|verdict)\b',
+    r'\b(?:submission|disposition|review|probe)\b[^.;]{0,60}\bsent\s+in\s+error\b',
+    r'\b(?:review|verdict|analysis|findings?)\s+(?:(?:will|to)\s+)?follows?\s+(?:in|later|separately|after|once)\b',
+    r'\bfindings?\s+(?:(?:are|is)\s+)?(?:still\s+)?(?:being\s+finali[sz]ed|pending)\b',
+    r'\bwhile\s+(?:(?:the|my)\s+)?investigation\s+continues\b',
+]), re.I)
+# Only a text of a few words is held to this one: "pending", "None established yet."
+NOT_YET = re.compile(r'^\W*(?:pending|in progress|(?:[\w-]+\W+){0,3}(?:yet|so far))\W*$', re.I)
+
+
 def different_words(text):
     return len(set(re.findall(r'[^\W_]+', text.lower())))
 
 
 def substantive(text):
     """Whether this text can be the review of one file. One that talks of itself as a draft needs more words."""
-    if not isinstance(text, str) or len(text.strip()) < ANALYSIS_CHARACTERS:
+    if not isinstance(text, str) or len(text.strip()) < ANALYSIS_CHARACTERS or UNFINISHED.search(text):
         return False
     return different_words(text) >= (DRAFT_WORDS if DRAFT.search(text) else ANALYSIS_WORDS)
 
@@ -35,7 +53,18 @@ def substantive(text):
 def filler(text):
     """Whether a section or a finding is a stand-in for text. "None" and "Low" are answers; "TBD" and "..." are not."""
     words = different_words(text)
-    return words == 0 or (words < ANALYSIS_WORDS and DRAFT.search(text) is not None)
+    if words == 0 or UNFINISHED.search(text):
+        return True
+    return words < ANALYSIS_WORDS and (DRAFT.search(text) or NOT_YET.search(text)) is not None
+
+
+def finished(text):
+    """The end of a refusal: the words that call this submission unfinished, and what to send instead."""
+    match = UNFINISHED.search(text) if isinstance(text, str) else None
+    if match is None:
+        return ''
+    return (f'. The words "{match[0]}" speak of another submission. There is no later call and nothing was recorded: '
+            'send the finished review now, about the code only, and name what you could not read as a limitation')
 
 
 class SubmissionValidationError(ValueError):
@@ -245,7 +274,7 @@ class RepositoryTools:
                 raise SubmissionValidationError('file_analysis_required', field + '.analysis',
                     f'{field}.analysis must say what you checked in this file and what you found, in at least '
                     f'{ANALYSIS_CHARACTERS} characters and {ANALYSIS_WORDS} different words. Nothing was submitted. '
-                    'An accepted submission is final, so send the complete review, not a draft')
+                    'An accepted submission is final, so send the complete review, not a draft' + finished(analysis))
         if sorted(item['path'] for item in files) != sorted(self.diffs):
             raise SubmissionValidationError('file_dispositions_mismatch', 'files',
                 'files must contain exactly one substantive disposition per assigned file; no missing or duplicate entries')
@@ -278,10 +307,13 @@ class RepositoryTools:
                     field = f'review.key_issues_to_review[{index}].{key}'
                     raise SubmissionValidationError('finding_text_required', field,
                         f'{field} must be a nonempty string; preserve the finding and correct this field')
-            if filler(issue['issue_content']):
-                field = f'review.key_issues_to_review[{index}].issue_content'
-                raise SubmissionValidationError('finding_text_required', field,
-                    f'{field} is a draft; describe the defect, or leave the finding out if there is none')
+            # "Placeholder is not translated" is a fine title, so a title is only held to the second rule.
+            for key, stand_in in (('issue_header', UNFINISHED.search), ('issue_content', filler)):
+                if stand_in(issue[key]):
+                    field = f'review.key_issues_to_review[{index}].{key}'
+                    raise SubmissionValidationError('finding_text_required', field,
+                        f'{field} is a draft; describe the defect, or leave the finding out if there is none'
+                        + finished(issue[key]))
             start = finding_line(issue, 'start_line', index, 1)
             finding_line(issue, 'end_line', index, start)
         for key in ('security_concerns', 'risk_level', 'merge_recommendation'):
@@ -291,7 +323,11 @@ class RepositoryTools:
                     f'{field} must be a nonempty string; preserve the findings and correct this section')
             if filler(review[key]):
                 raise SubmissionValidationError('review_section_required', 'review.' + key,
-                    f'review.{key} is a draft; preserve the findings and write this section')
+                    f'review.{key} is a draft; preserve the findings and write this section' + finished(review[key]))
+        if isinstance(review.get('relevant_tests'), str) and UNFINISHED.search(review['relevant_tests']):
+            raise SubmissionValidationError('review_section_required', 'review.relevant_tests',
+                'review.relevant_tests is a draft; preserve the findings and write this section'
+                + finished(review['relevant_tests']))
         record = {'schema': 1, 'review': review, 'files': files,
                   'coverage': {p: {'sha256': sha256(t), 'lines': len(t.splitlines()),
                                     'delivered_lines': len(self.coverage[p])} for p, t in self.diffs.items()}}
@@ -306,9 +342,10 @@ class RepositoryTools:
             findings = review.get('key_issues_to_review') if isinstance(review, dict) else None
             if isinstance(findings, list) and findings:
                 # A draft's stand-in finding is not a finding: counting it would refuse a real review that has none.
-                attempted = [item for item in findings if not (isinstance(item, dict) and
-                             isinstance(item.get('issue_content'), str) and item['issue_content'].strip() and
-                             filler(item['issue_content']))]
+                attempted = [item for item in findings if not (isinstance(item, dict) and (
+                             (isinstance(item.get('issue_content'), str) and item['issue_content'].strip() and
+                              filler(item['issue_content'])) or
+                             (isinstance(item.get('issue_header'), str) and UNFINISHED.search(item['issue_header']))))]
                 self.finding_count_attempted = max(self.finding_count_attempted, len(attempted))
         spec = next((tool['inputSchema'] for tool in TOOLS if tool['name'] == name), None)
         if (spec is None or not isinstance(args, dict) or set(args)-set(spec['properties']) or

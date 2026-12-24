@@ -20,6 +20,9 @@ ENDPOINT = 'https://api.z.ai/api/coding/paas/v4/chat/completions'
 LIMITS = load_json((Path(__file__).with_name('locks.json')).read_text())
 OUTPUT_TOKENS = LIMITS['output_tokens']
 CONTEXT_TOKENS = LIMITS['context_tokens']
+# RYT issue 5186: the reading tools closed without a warning, and GLM then asked for its next file through the only tool
+# left, the submission. It is told this many input tokens, or this many requests, before they close.
+WRAP_UP_TOKENS, WRAP_UP_CALLS = 32768, 4
 
 
 class NoProviderRedirect(urllib.request.HTTPRedirectHandler):
@@ -192,9 +195,14 @@ class ProviderBridge:
 
     def budget_notice(self, payload, remaining):
         calls = max(0, self.max_calls - len(self.records) - 1)
-        if remaining <= OUTPUT_TOKENS + 1024 or calls <= 8:
+        reading = remaining - OUTPUT_TOKENS - 1024
+        if reading <= 0 or calls <= 8:
             self.finalizing = True
         notice = f' After this request, at most {calls} provider requests remain in this session allocation.'
+        if not self.finalizing and (reading <= WRAP_UP_TOKENS or calls <= 8 + WRAP_UP_CALLS):
+            notice += (f' WRAP UP: the reading tools close in about {reading} more input tokens or {calls - 8} more '
+                'requests, whichever comes first, and do not open again. Read only what a finding or a file '
+                'disposition still needs, several reads in one turn, then call ryt_submit_review with the finished review.')
         if self.finalizing:
             # Only the trusted MCP server writes this file, after all submission checks.
             submitted = self.submission_path is not None and self.submission_path.is_file()
@@ -206,6 +214,8 @@ class ProviderBridge:
             notice += (' FINALIZATION PHASE: investigation tools are now closed to reserve context for the '
                 'structured result and its receipt. All existing messages and complete assigned diffs remain. '
                 'Use ryt_submit_review with every assigned file disposition and supported findings, then finish. '
+                'The reading tools do not open again and a submission cannot read a file: the first accepted one is the '
+                'review, so write it now from what you have read. '
                 'Disclose unresolved uncertainty and limitations honestly; never invent a clean result or '
                 'claim unfinished inspection completed. A chat-only response does not complete this review.')
             if submitted:

@@ -111,7 +111,13 @@ sessions. Histories are not summarized into replacement context. All original
 diffs, paths, order and bytes must match the plan before the existing publisher
 can run. The final coverage verifier accounts for every successful session. The
 eight-session, 85-minute reasoning and 90-minute job constraints
-remain unchanged. Smaller fully paginated search/read replies reduce needless
+remain unchanged. A session works in 163840 tokens (GLM-5.3-Flash takes 1M). From 63488
+input tokens on, or twelve requests before the end, the bridge tells the model that the reading
+tools will close and that it should finish; at 96256, or eight requests before the end,
+only `ryt_submit_review` is left. The tools used to close at 63488 without a word, and the
+model then asked for its next file through the submission (RYT issue 5186). A submission
+that calls itself unfinished is refused at any length; `ryt/tests/substance_cases.json` holds the
+texts that got through. Smaller fully paginated search/read replies reduce needless
 context growth; the bridge discloses remaining headroom and still rejects an
 oversized request rather than fabricating a completed review.
 
