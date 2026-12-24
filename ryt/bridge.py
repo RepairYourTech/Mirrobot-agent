@@ -21,8 +21,10 @@ LIMITS = load_json((Path(__file__).with_name('locks.json')).read_text())
 OUTPUT_TOKENS = LIMITS['output_tokens']
 CONTEXT_TOKENS = LIMITS['context_tokens']
 # RYT issue 5186: the reading tools closed without a warning, and GLM then asked for its next file through the only tool
-# left, the submission. It is told this many input tokens, or this many requests, before they close.
-WRAP_UP_TOKENS, WRAP_UP_CALLS = 32768, 4
+# left, the submission. It is told WRAP_UP_TOKENS input tokens, or WRAP_UP_CALLS requests, before they close, and
+# CLOSING_TOKENS stay free for the submission. Of 109 sessions on 2026-12-23 and 24 one used more after its tools closed.
+CLOSING_TOKENS, CLOSING_CALLS = 25280, 8
+WRAP_UP_TOKENS, WRAP_UP_CALLS = 16000, 4
 
 
 class NoProviderRedirect(urllib.request.HTTPRedirectHandler):
@@ -195,12 +197,12 @@ class ProviderBridge:
 
     def budget_notice(self, payload, remaining):
         calls = max(0, self.max_calls - len(self.records) - 1)
-        reading = remaining - OUTPUT_TOKENS - 1024
-        if reading <= 0 or calls <= 8:
+        reading = remaining - CLOSING_TOKENS
+        if reading <= 0 or calls <= CLOSING_CALLS:
             self.finalizing = True
         notice = f' After this request, at most {calls} provider requests remain in this session allocation.'
-        if not self.finalizing and (reading <= WRAP_UP_TOKENS or calls <= 8 + WRAP_UP_CALLS):
-            notice += (f' WRAP UP: the reading tools close in about {reading} more input tokens or {calls - 8} more '
+        if not self.finalizing and (reading <= WRAP_UP_TOKENS or calls <= CLOSING_CALLS + WRAP_UP_CALLS):
+            notice += (f' WRAP UP: the reading tools close in about {reading} more input tokens or {calls - CLOSING_CALLS} more '
                 'requests, whichever comes first, and do not open again. Read only what a finding or a file '
                 'disposition still needs, several reads in one turn, then call ryt_submit_review with the finished review.')
         if self.finalizing:

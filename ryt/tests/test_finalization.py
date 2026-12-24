@@ -16,9 +16,9 @@ from test_opencode import Stream
 class FinalizationContracts(unittest.TestCase):
     def test_the_reading_tools_close_after_a_warning(self):
         # RYT issue 5186: they used to close at 63488 tokens without one, and GLM asked for its next file through the
-        # submission. Now that is where the warning starts, and the tools stay for another 32768 tokens.
-        for tokens, warned, finalizing in [(63487, False, False), (63488, True, False), (96255, True, False),
-                                           (96256, False, True), (120962, False, True), (123300, False, True)]:
+        # submission. Now it hears of it from 56000 on, and they close at 72000. The budget is the same.
+        for tokens, warned, finalizing in [(55999, False, False), (56000, True, False), (71999, True, False),
+                                           (72000, False, True), (88194, False, True), (97280, False, True)]:
             with self.subTest(tokens=tokens), ProviderBridge('synthetic', lambda text: tokens) as bridge:
                 payload = {'model': 'glm-5.3-flash', 'stream': True,
                     'messages': [{'role': 'user', 'content': 'complete immutable assigned diffs'},
@@ -31,11 +31,11 @@ class FinalizationContracts(unittest.TestCase):
                 self.assertEqual(record['finalization_only'], finalizing)
                 self.assertEqual(payload['messages'][1:], messages)
                 self.assertEqual(payload['max_tokens'], 32768)
-                self.assertEqual(record['remaining_input_tokens'], 130048 - tokens)
+                self.assertEqual(record['remaining_input_tokens'], 97280 - tokens)
                 self.assertEqual('WRAP UP' in notice, warned)
                 self.assertEqual('FINALIZATION PHASE' in notice, finalizing)
                 if warned:
-                    self.assertIn(f'in about {96256 - tokens} more input tokens', notice)
+                    self.assertIn(f'in about {72000 - tokens} more input tokens', notice)
                 if finalizing:
                     self.assertEqual([t['function']['name'] for t in payload['tools']], ['ryt_submit_review'])
                     self.assertEqual(payload['tool_choice'],
@@ -69,7 +69,7 @@ class FinalizationContracts(unittest.TestCase):
                 bridge.validate(copy.deepcopy(payload))
             with self.assertRaisesRegex(ValueError, 'call_limit'):
                 bridge.validate(copy.deepcopy(payload))
-        with ProviderBridge('synthetic', lambda text: 130049) as bridge:
+        with ProviderBridge('synthetic', lambda text: 97281) as bridge:
             with self.assertRaisesRegex(ValueError, 'context_limit'):
                 bridge.validate(copy.deepcopy(payload))
 

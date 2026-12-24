@@ -72,7 +72,7 @@ class InitialRequestBudget(unittest.TestCase):
                 payload={'model':'glm-5.3-flash','messages':[{'role':'user','content':packet}],'stream':True}
                 if accepted:
                     record=bridge.validate(payload)
-                    self.assertEqual(record['remaining_input_tokens'],80896)
+                    self.assertEqual(record['remaining_input_tokens'],48128)
                     self.assertEqual(payload['reasoning_effort'],'max')
                     self.assertEqual(payload['max_tokens'],32768)
                 else:
