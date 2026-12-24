@@ -86,5 +86,5 @@ class InitialRequestBudget(unittest.TestCase):
         with ProviderBridge('SYNTHETIC',lambda _:60000) as bridge:
             payload={'model':'glm-5.3-flash','messages':copy.deepcopy(original),'stream':True}
             bridge.validate(payload)
-            self.assertEqual(payload['messages'][1:],original)
-            self.assertIn('RYT SESSION CONTEXT',payload['messages'][0]['content'])
+            self.assertEqual(payload['messages'][:-1],original)
+            self.assertIn('RYT SESSION CONTEXT',payload['messages'][-1]['content'])

@@ -27,9 +27,9 @@ class FinalizationContracts(unittest.TestCase):
                         for name in ('ryt_read_file', 'ryt_submit_review')]}
                 messages = copy.deepcopy(payload['messages'])
                 record = bridge.validate(payload)
-                notice = payload['messages'][0]['content']
+                notice = payload['messages'][-1]['content']
                 self.assertEqual(record['finalization_only'], finalizing)
-                self.assertEqual(payload['messages'][1:], messages)
+                self.assertEqual(payload['messages'][:-1], messages)
                 self.assertEqual(payload['max_tokens'], 32768)
                 self.assertEqual(record['remaining_input_tokens'], 97280 - tokens)
                 self.assertEqual('WRAP UP' in notice, warned)
@@ -57,7 +57,7 @@ class FinalizationContracts(unittest.TestCase):
                 sent = copy.deepcopy(payload)
                 record = bridge.validate(sent)
                 seen.append('closed' if record['finalization_only'] else
-                            'warned' if 'WRAP UP' in sent['messages'][0]['content'] else 'open')
+                            'warned' if 'WRAP UP' in sent['messages'][-1]['content'] else 'open')
             self.assertEqual(seen, ['open', 'warned', 'warned', 'warned', 'warned', 'closed', 'closed'])
 
     def test_glm_reserves_calls_and_still_enforces_hard_limits(self):

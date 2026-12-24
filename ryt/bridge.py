@@ -237,11 +237,13 @@ class ProviderBridge:
         payload['max_tokens'] = min(requested, OUTPUT_TOKENS)
         payload['stream_options'] = {'include_usage': True}
         # A transient trusted budget notice is never a replacement for history.
-        # It is inserted into this request only; OpenCode retains its full original conversation.
+        # It is added to this request only; OpenCode retains its full original conversation.
+        # It stands LAST: its numbers differ in every call, and the provider reuses (and bills at a quarter) only a start
+        # that is the same as before. At the front it made 99.5% of the input new, of which 85% was the call before.
         before_notice = self.count_tokens(json.dumps(payload))
         remaining = CONTEXT_TOKENS - OUTPUT_TOKENS - 1024 - before_notice
         finalization = self.budget_notice(payload, remaining)
-        payload['messages'].insert(0, {'role':'system', 'content':
+        payload['messages'].append({'role':'system', 'content':
             f'RYT SESSION CONTEXT: approximately {remaining} input tokens remain after the full '
             '32K output reservation. Investigate only this session assigned files and relevant '
             'cross-file contracts. If fewer than 20000 remain, avoid redundant broad reads and '

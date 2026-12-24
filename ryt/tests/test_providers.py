@@ -37,8 +37,8 @@ class ProviderContracts(unittest.TestCase):
             bridge.validate(full)
             self.assertEqual([t['function']['name'] for t in full['tools']], ['ryt_submit_review'])
             self.assertEqual(full['tool_choice'], {'type': 'function', 'function': {'name': 'ryt_submit_review'}})
-            self.assertEqual(full['messages'][1:], messages)
-            self.assertIn('FINALIZATION', full['messages'][0]['content'])
+            self.assertEqual(full['messages'][:-1], messages)
+            self.assertIn('FINALIZATION', full['messages'][-1]['content'])
             # A smaller subsequent packet must not reopen investigation after finalization.
             bridge.count_tokens = lambda text: 40000
             final = payload()
@@ -53,7 +53,7 @@ class ProviderContracts(unittest.TestCase):
                           ('ryt_read_file', 'ryt_submit_review')]}
             bridge.validate(payload)
             self.assertEqual([t['function']['name'] for t in payload['tools']], ['ryt_submit_review'])
-            self.assertIn('8 provider requests remain', payload['messages'][0]['content'])
+            self.assertIn('8 provider requests remain', payload['messages'][-1]['content'])
 
     def test_only_the_glm_profile_and_credential_are_admitted(self):
         for name in ['https://attacker.invalid', 'bai-qwen']:
