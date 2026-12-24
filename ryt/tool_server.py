@@ -25,13 +25,17 @@ DRAFT = re.compile(r'place[\s_-]*holder|lorem ipsum|\b(?:tbd|todo|fixme)\b|^\W*(
 # in a later call". One that calls its own submission unfinished is refused at any length. None of the 832 real analyses
 # of 2026-12-23 and 24 matches; the ten that match were all stand-ins.
 UNFINISHED = re.compile('|'.join([
-    r'\b(?:real|genuine|final|erroneous|probe|placeholder|separate\s+(?:full|complete))[\s-]+(?:[\w-]+\s+){0,2}'
+    r'\b(?:real|genuine|erroneous|probe|placeholder|separate\s+(?:full|complete))[\s-]+(?:[\w-]+\s+){0,2}'
     r'(?:submission|disposition)s?\b',
+    # A product has a final submission too, so this one must speak of what comes later.
+    r'\b(?:before|see|in|until)\s+(?:(?:the|my)\s+)?final\s+(?:submission|disposition)\b',
+    r'\bfinal\s+(?:submission|disposition)\s+(?:to\s+follow|follows|will\s+follow)\b',
     r'\b(?:this|my)\s+(?:partial|rejected|draft|premature|incomplete|early|first)\s+(?:submission|disposition|attempt)\b',
-    r'\bthis\s+attempt\b(?=[^.]{0,40}\b(?:verdict|review)\b)|\bsubmission\s+attempt\b',
+    r'\bthis\s+attempt\b(?=[^.]{0,40}\b(?:verdict|review)\b)|\b(?:this|my)\s+submission\s+attempt\b',
     r'\bnot\s+(?:this\s+\w+\s+)?(?:as\s+)?(?:(?:a|the|my)\s+)?(?:final|real|complete)\s+(?:review|verdict)\b',
     r'\b(?:submission|disposition|review|probe)\b[^.;]{0,60}\bsent\s+in\s+error\b',
-    r'\b(?:review|verdict|analysis|findings?)\s+(?:(?:will|to)\s+)?follows?\s+(?:in|later|separately|after|once)\b',
+    r'\b(?:review|verdict|analysis|findings?)\s+(?:(?:will|to)\s+)?follows?\s+'
+    r'(?:in\s+(?:an?|the|my)\s+(?:later|next|separate|second|final|following)|later|separately|after|once)\b',
     r'\bfindings?\s+(?:(?:are|is)\s+)?(?:still\s+)?(?:being\s+finali[sz]ed|pending)\b',
     r'\bwhile\s+(?:(?:the|my)\s+)?investigation\s+continues\b',
 ]), re.I)

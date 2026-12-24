@@ -23,7 +23,8 @@
    "This settings-page test is the home of the still-open prior finding about island prop indexing; my complete per-file analysis for it is delivered in the separate full submission of this session, not in this rejected attempt.",
    "This is NOT a placeholder submission and must not be treated as final: it is an accidental duplicate of earlier rejected probe calls, sent in error while I intended to issue a read_file request for apps/api/src/routes/offline-sync/offline-sync.ts lines 110-170 to check the server-side has_more computation. Validation rejected the earlier probes and must reject this one too; the genuine completed review with real findings for sync_pull.rs, sync_pull_test.rs, and sync_worker.rs will be submitted separately once the remaining server-contract check finishes.",
    "Accidental probe disposition sent in error instead of the intended offline-sync.ts read. Invalid, superseded, and to be rejected; the genuine disposition for sync_pull_test.rs appears only in the final real submission.",
-   "scripts/marque/baseline.json removes the R10 CONTRAST_PAIRS entry (was 1) and the R5 NO_RADIUS entry (was 3) for the rewritten ConflictResolution.svelte. This partial submission was sent in error while investigation continues; do not accept it."
+   "scripts/marque/baseline.json removes the R10 CONTRAST_PAIRS entry (was 1) and the R5 NO_RADIUS entry (was 3) for the rewritten ConflictResolution.svelte. This partial submission was sent in error while investigation continues; do not accept it.",
+   "I read the route and its test up to line 200 of both files. The findings follow in a later call, once the three callers in the web app are read as well."
   ],
   "accepted": [
    "Adds `#[cfg(test)] mod inventory_tenant_test;` in alphabetical position between fingerprint_test and inventory_test. The target file exists and is itself gated.",
@@ -34,7 +35,10 @@
    "The upload is rejected with 413 before the file is read, and the pending row is deleted in the finally block; I read both callers and neither treats a rejected upload as final.",
    "The reminder sent in the wrong language is fixed at its source: the template now takes the customer's language, and the four tests render each one and compare the whole text.",
    "A rejected attempt still counts toward the lockout, and this attempt does not reset the counter; the test signs in wrongly five times and expects the sixth to answer 429.",
-   "A partial submission of the form keeps its draft: a rejected submission stays editable by its author, and the voided status is treated as final by both readers of the table."
+   "A partial submission of the form keeps its draft: a rejected submission stays editable by its author, and the voided status is treated as final by both readers of the table.",
+   "Each submission attempt is recorded in the audit log, but the retry never resets the backoff counter, so the third try waits as long as the tenth; the new test covers only the first.",
+   "The final submission is enforced once the assignment locks; both the route and the test cover it, and a late one gets 409 with the date it closed.",
+   "Read the whole diff of this file: two keys were renamed and both callers follow. Detailed findings follow in the inline comments on the route itself."
   ]
  },
  "text": {

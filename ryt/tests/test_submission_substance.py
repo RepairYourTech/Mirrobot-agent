@@ -23,7 +23,7 @@ class SubmissionSubstance(unittest.TestCase):
 
     def test_the_shared_cases(self):
         # The control repeats these cases against its own copy of the rule and checks the same digest.
-        self.assertEqual(sha256(CASES), 'a2186cf29a50db128117a08d5da859173bba62525c1b775da214ac327dfa3776')
+        self.assertEqual(sha256(CASES), '9762f13ff9d16103651ebff27a955e78fc27f29ca94588b40b8ecb7c61b39f3e')
         cases = load_json(CASES)
         for text in cases['analysis']['refused']:
             self.assertFalse(substantive(text), text)
