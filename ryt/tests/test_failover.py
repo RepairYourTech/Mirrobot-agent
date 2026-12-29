@@ -16,6 +16,28 @@ def two_glm_keys():
 
 
 class FailoverExecution(unittest.TestCase):
+    def test_glm_availability_failure_restarts_on_baidu_and_keeps_primary_preferred(self):
+        pool = ProviderPool(routes({'OPENAI_KEY': 'glm', 'OPENROUTER_KEY': 'router'}))
+        calls = []
+        def execute(binary, data, session, key, count_tokens, policy, timeout_seconds, **options):
+            calls.append((session, key, options))
+            if key == 'glm':
+                write_json(session / 'progress.json', {'failure_code': 'HTTP_429',
+                    'provider_requests': [{'model': 'glm-5.3-flash'}], 'tool_events': [{}]})
+                raise ValueError('provider unavailable')
+            return {'complete': True}, {'provider_requests': [{'model': 'deepseek/deepseek-v4.1-flash-1214'}],
+                'tool_events': [{}]}
+        with tempfile.TemporaryDirectory() as temp:
+            result, telemetry = execute_with_pool(execute, None, None, Path(temp), pool, len, '', 60)
+        self.assertTrue(result['complete'])
+        self.assertNotEqual(calls[0][0], calls[1][0])
+        self.assertEqual(calls[0][2]['profile_id'], 'zai')
+        self.assertEqual(calls[1][2]['profile_id'], 'openrouter-baidu')
+        self.assertEqual(calls[1][2]['max_calls'], 63)
+        self.assertEqual(telemetry['route'], 'openrouter-baidu-01')
+        self.assertEqual([a['status'] for a in telemetry['attempts']], ['failed', 'complete'])
+        self.assertEqual(pool.next().alias, 'zai-01')
+
     def test_unrecognized_progress_code_cannot_leak_as_a_diagnostic(self):
         pool = ProviderPool(routes({'OPENAI_KEY': 'glm'}))
         def execute(binary, data, session, *args, **kwargs):

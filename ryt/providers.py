@@ -9,10 +9,13 @@ class Profile:
     endpoint: str
     reasoning_effort: str
     thinking_enabled: bool
+    provider_only: str | None = None
 
 
 PROFILES = {
     'zai': Profile('zai', 'glm-5.3-flash', 'https://api.z.ai/api/coding/paas/v4/chat/completions', 'max', True),
+    'openrouter-baidu': Profile('openrouter', 'deepseek/deepseek-v4.1-flash-1214',
+        'https://openrouter.ai/api/v1/chat/completions', 'max', True, 'baidu'),
 }
 RETRYABLE = frozenset({'HTTP_429', 'HTTP_500', 'HTTP_502', 'HTTP_503', 'HTTP_504',
                        'TimeoutError', 'ConnectionError', 'transport_URLError'})
@@ -33,7 +36,8 @@ class Route:
 
 
 def routes(environment):
-    names = [('OPENAI_KEY', 'zai-01', 'zai')]
+    names = [('OPENAI_KEY', 'zai-01', 'zai'),
+             ('OPENROUTER_KEY', 'openrouter-baidu-01', 'openrouter-baidu')]
     result = []
     seen = set()
     for variable, alias, selected in names:
@@ -43,8 +47,8 @@ def routes(environment):
         if key and key not in seen:
             result.append(Route(alias, selected, key))
             seen.add(key)
-    if not result:
-        raise ValueError('no inference credentials configured')
+    if not result or result[0].alias != 'zai-01':
+        raise ValueError('primary GLM credential not configured')
     return result
 
 

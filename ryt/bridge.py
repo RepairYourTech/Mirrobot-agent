@@ -16,7 +16,6 @@ from ryt.providers import profile
 from ryt.upstream import open_with_retry
 from pathlib import Path
 
-ENDPOINT = 'https://api.z.ai/api/coding/paas/v4/chat/completions'
 LIMITS = load_json((Path(__file__).with_name('locks.json')).read_text())
 OUTPUT_TOKENS = LIMITS['output_tokens']
 CONTEXT_TOKENS = LIMITS['context_tokens']
@@ -229,6 +228,13 @@ class ProviderBridge:
             raise ValueError('wrong model or messages')
         if payload.get('stream') is not True:
             raise ValueError('streaming required for completion evidence')
+        # The bridge owns provider routing. OpenCode and reviewed text cannot select
+        # another OpenRouter endpoint, even if they supply a provider field.
+        payload.pop('provider', None)
+        routing = None
+        if self.profile.provider_only is not None:
+            routing = {'only': [self.profile.provider_only], 'allow_fallbacks': False}
+            payload['provider'] = routing
         requested = payload.pop('max_completion_tokens', payload.get('max_tokens', OUTPUT_TOKENS))
         if type(requested) is not int or requested < 1:
             raise BridgeFailure('output_limit')
@@ -272,6 +278,8 @@ class ProviderBridge:
                       'estimated_input_tokens': tokens,
                       'remaining_input_tokens': CONTEXT_TOKENS - OUTPUT_TOKENS - 1024 - tokens, 'max_output_tokens': payload['max_tokens'], 'finish_reasons': [], 'usage': {}, 'reported_models': [],
                       'tool_results_sha256': self.receipts(payload['messages']), 'prefilled_files': prefilled}
+            if routing is not None:
+                record['provider_routing'] = routing
             self.records.append(record)
         return record
 

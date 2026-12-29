@@ -55,16 +55,43 @@ class ProviderContracts(unittest.TestCase):
             self.assertEqual([t['function']['name'] for t in payload['tools']], ['ryt_submit_review'])
             self.assertIn('8 provider requests remain', payload['messages'][-1]['content'])
 
-    def test_only_the_glm_profile_and_credential_are_admitted(self):
+    def test_only_the_pinned_glm_and_baidu_routes_are_admitted(self):
         for name in ['https://attacker.invalid', 'bai-qwen']:
             with self.assertRaises(ValueError):
                 profile(name)
         configured = routes({'OPENAI_KEY': 'glm-secret', 'PR_REVIEW_BAI_01': 'bai-secret',
-            'OPENAI_API_BASE': 'https://attacker.invalid'})
-        self.assertEqual([(route.alias, route.profile) for route in configured], [('zai-01', 'zai')])
+            'OPENROUTER_KEY': 'router-secret', 'OPENAI_API_BASE': 'https://attacker.invalid'})
+        self.assertEqual([(route.alias, route.profile) for route in configured],
+            [('zai-01', 'zai'), ('openrouter-baidu-01', 'openrouter-baidu')])
         self.assertNotIn('secret', repr(configured))
         with self.assertRaises(ValueError):
             routes({'PR_REVIEW_BAI_01': 'bai-only'})
+        with self.assertRaises(ValueError):
+            routes({'OPENROUTER_KEY': 'router-only'})
+
+    def test_deepseek_request_is_pinned_to_baidu_without_provider_fallback(self):
+        from ryt import backend
+        selected = profile('openrouter-baidu')
+        self.assertEqual(selected.model, 'deepseek/deepseek-v4.1-flash-1214')
+        self.assertEqual(selected.endpoint, 'https://openrouter.ai/api/v1/chat/completions')
+        self.assertEqual((backend.LOCK['fallback_model'], backend.LOCK['fallback_endpoint'],
+            backend.LOCK['fallback_provider']), (selected.model, selected.endpoint, selected.provider_only))
+        config = backend.agent_config('http://127.0.0.1:1', 'synthetic', profile_id='openrouter-baidu')
+        self.assertEqual(config['model'], 'openai/deepseek/deepseek-v4.1-flash-1214')
+        with ProviderBridge('synthetic', lambda text: 100, profile_id='openrouter-baidu') as bridge:
+            payload = {'model': selected.model, 'messages': [], 'stream': True,
+                'provider': {'only': ['attacker'], 'allow_fallbacks': True},
+                'reasoning_effort': 'none'}
+            record = bridge.validate(payload)
+            expected = {'only': ['baidu'], 'allow_fallbacks': False}
+            self.assertEqual(payload['provider'], expected)
+            self.assertEqual(record['provider_routing'], expected)
+            self.assertEqual(payload['reasoning_effort'], 'max')
+            self.assertEqual(record['model'], selected.model)
+            with self.assertRaises(ValueError):
+                bridge.observe(record, ('data: ' + json.dumps({'model': 'another-model'})).encode())
+        with self.assertRaises(ValueError):
+            ProviderBridge('synthetic', len, profile_id='openrouter-baidu', endpoint='https://attacker.invalid')
 
     def test_glm_profile_forces_maximum_reasoning_and_preserves_budgets(self):
         with ProviderBridge('synthetic', lambda text: 100) as bridge:
