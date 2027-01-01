@@ -210,7 +210,7 @@ class ProviderBridge:
             # Only the trusted MCP server writes this file, after all submission checks.
             submitted = self.submission_path is not None and self.submission_path.is_file()
             # The list of tools and the tool choice stay as they were: both stand in front of the messages, so a shorter
-            # list or a forced choice made all of the input new (13 of 13 changes of the choice on Jan 1 2027).
+            # list or a forced choice made all of the input new (11 of 11 changes of the choice on Jan 1 2027).
             # The tool server refuses the reading tools from here on, because of this file, and every tool after the
             # accepted submission.
             if self.closing_path is not None:
