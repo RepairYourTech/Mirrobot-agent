@@ -169,6 +169,9 @@ class RepositoryTools:
             raise ValueError('tool-call limit exceeded')
         if self.submitted:
             raise ValueError('review already finalized')
+        # The provider bridge writes this file when the reserve for the submission begins.
+        if name != 'submit_review' and (self.output / 'closing').exists():
+            raise ValueError('The reading tools are closed and do not open again. Call ryt_submit_review with the finished review.')
         if name == 'review_context':
             keys = ('head', 'base', 'required_files', 'review_type', 'history_limited', 'snapshot_unavailable')
             result = {key: self.context[key] for key in keys if key in self.context}

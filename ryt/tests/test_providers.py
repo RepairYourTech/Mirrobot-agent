@@ -35,15 +35,16 @@ class ProviderContracts(unittest.TestCase):
             full = payload()
             messages = copy.deepcopy(full['messages'])
             bridge.validate(full)
-            self.assertEqual([t['function']['name'] for t in full['tools']], ['ryt_submit_review'])
+            self.assertEqual(full['tools'], initial['tools'])
             self.assertEqual(full['tool_choice'], {'type': 'function', 'function': {'name': 'ryt_submit_review'}})
-            self.assertEqual(full['messages'][:-1], messages)
+            self.assertEqual([m for m in full['messages'] if m['role'] != 'system'], messages)
             self.assertIn('FINALIZATION', full['messages'][-1]['content'])
             # A smaller subsequent packet must not reopen investigation after finalization.
             bridge.count_tokens = lambda text: 40000
             final = payload()
             bridge.validate(final)
-            self.assertEqual([t['function']['name'] for t in final['tools']], ['ryt_submit_review'])
+            self.assertEqual(final['tools'], initial['tools'])
+            self.assertIn('FINALIZATION', final['messages'][-1]['content'])
             self.assertEqual(final['tool_choice'], full['tool_choice'])
 
     def test_glm_uses_remaining_call_allocation_to_reserve_submission_turns(self):
@@ -52,7 +53,7 @@ class ProviderContracts(unittest.TestCase):
                 'tools': [{'type': 'function', 'function': {'name': name}} for name in
                           ('ryt_read_file', 'ryt_submit_review')]}
             bridge.validate(payload)
-            self.assertEqual([t['function']['name'] for t in payload['tools']], ['ryt_submit_review'])
+            self.assertEqual(payload['tool_choice'], {'type': 'function', 'function': {'name': 'ryt_submit_review'}})
             self.assertIn('8 provider requests remain', payload['messages'][-1]['content'])
 
     def test_only_the_pinned_glm_and_baidu_routes_are_admitted(self):

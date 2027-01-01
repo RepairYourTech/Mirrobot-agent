@@ -160,10 +160,13 @@ Once a bridge fails it rejects SDK retries before any further upstream requests
 and preserves the first failure.
 
 GLM enters a finalization phase when at most 32K plus 1K safety of input capacity,
-or eight provider requests, remain. The provider then receives only the structured
-submission tool with explicit function choice; every original message and complete
-diff stays in the input. Merely hiding inspection schemas does not reliably stop
-a model from calling remembered tools. After the trusted MCP server accepts the
+or eight provider requests, remain. The provider is then asked for the structured
+submission by explicit function choice; every original message and complete
+diff stays in the input. The bridge leaves a mark in the evidence directory, and the
+trusted tool server refuses every other tool while it is there. The tool list itself
+stays whole: it stands in front of the conversation, and a provider reuses only a
+start that is the same as before. For the same reason each budget notice returns to
+the place where it stood, so a request starts with the whole request before it. After the trusted MCP server accepts the
 structured result, tool choice becomes `none` so the model can acknowledge its
 receipt without submitting again. No model text can substitute for that acceptance.
 The agent receives the remaining call allocation, and its step budget matches the

@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from ryt.bridge import ProviderBridge
 from ryt.backend import execute_agent
+from ryt.tool_server import RepositoryTools
 from test_assurance import fixture, review
 from test_opencode import Stream
 
@@ -37,7 +38,7 @@ class FinalizationContracts(unittest.TestCase):
                 if warned:
                     self.assertIn(f'in about {72000 - tokens} more input tokens', notice)
                 if finalizing:
-                    self.assertEqual([t['function']['name'] for t in payload['tools']], ['ryt_submit_review'])
+                    self.assertEqual(len(payload['tools']), 2)
                     self.assertEqual(payload['tool_choice'],
                         {'type': 'function', 'function': {'name': 'ryt_submit_review'}})
                     self.assertIn('never invent a clean result', notice)
@@ -73,6 +74,56 @@ class FinalizationContracts(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'context_limit'):
                 bridge.validate(copy.deepcopy(payload))
 
+    def conversation(self, calls):
+        tools = [{'type': 'function', 'function': {'name': name}} for name in ('ryt_read_file', 'ryt_submit_review')]
+        messages = [{'role': 'system', 'content': 'policy'}, {'role': 'user', 'content': 'assigned diffs'}]
+        for call in range(calls):
+            yield {'model': 'glm-5.3-flash', 'stream': True, 'messages': copy.deepcopy(messages), 'tools': copy.deepcopy(tools)}
+            messages += [{'role': 'assistant', 'content': f'read {call}'}, {'role': 'tool', 'content': f'file {call}'}]
+
+    def test_each_request_starts_with_the_whole_one_before_it(self):
+        # RYT issue 5338: the provider reuses only what is the same from the start on, the tools included.
+        with tempfile.TemporaryDirectory() as temp, ProviderBridge('synthetic', len, max_calls=14,
+                closing_path=Path(temp) / 'closing') as bridge:
+            sent, closed = [], []
+            for payload in self.conversation(14):
+                record = bridge.validate(payload)
+                closed.append(record['finalization_only'])
+                self.assertEqual((Path(temp) / 'closing').exists(), closed[-1])
+                sent.append(payload)
+            self.assertEqual(closed, [False] * 5 + [True] * 9)
+            for before, after in zip(sent, sent[1:]):
+                self.assertEqual(after['tools'], before['tools'])
+                self.assertEqual(after['messages'][:len(before['messages'])], before['messages'])
+                self.assertEqual(len(after['messages']), len(before['messages']) + 3)
+            notices = [m['content'] for m in sent[-1]['messages'] if 'RYT SESSION CONTEXT' in m['content']]
+            self.assertEqual(len(notices), 14)
+            self.assertIn('at most 0 provider requests remain', notices[-1])
+            self.assertEqual(['Never invent a clean result' in notice for notice in notices], [True] + [False] * 13)
+
+    def test_the_tool_server_refuses_reading_once_the_bridge_closed_it(self):
+        with tempfile.TemporaryDirectory() as temp:
+            tools = RepositoryTools(fixture(Path(temp)), Path(temp) / 'out')
+            self.assertIn('admin', tools.call('read_file', {'path': 'policy.mjs'})['text'])
+            for offset in (0, 240):
+                tools.call('read_diff', {'path': 'auth.mjs', 'offset': offset})
+            (Path(temp) / 'out' / 'closing').touch()
+            for name, arguments in [('read_file', {'path': 'policy.mjs'}), ('read_diff', {'path': 'auth.mjs'}),
+                                    ('search', {'query': 'admin'}), ('review_context', {})]:
+                with self.assertRaisesRegex(ValueError, 'reading tools are closed'):
+                    tools.call(name, arguments)
+            self.assertFalse(tools.fatal)
+            self.assertTrue(tools.call('submit_review', review())['accepted'])
+
+    def test_a_notice_returns_only_to_the_conversation_it_stood_in(self):
+        with ProviderBridge('synthetic', len) as bridge:
+            first, second = self.conversation(2)
+            bridge.validate(first)
+            second['messages'][1]['content'] = 'another conversation'
+            bridge.validate(second)
+            self.assertEqual(sum('RYT SESSION CONTEXT' in m['content'] for m in second['messages']), 1)
+            self.assertIn('Never invent a clean result', second['messages'][-1]['content'])
+
 
 @unittest.skipUnless(os.environ.get('RYT_OPENCODE_BIN'), 'explicit pinned binary required')
 class GlmFinalizationIntegration(unittest.TestCase):
@@ -83,7 +134,9 @@ class GlmFinalizationIntegration(unittest.TestCase):
             session = root / 'session'
             session.mkdir()
             requests = []
-            actions = [('ryt_read_file', {'path': 'policy.mjs'}), ('ryt_submit_review', review())]
+            # The second read comes after the reading tools closed: it is refused, and the review goes on.
+            actions = [('ryt_read_file', {'path': 'policy.mjs'}), ('ryt_read_file', {'path': 'auth.mjs'}),
+                       ('ryt_submit_review', review())]
 
             def response(request, timeout):
                 payload = json.loads(request.data)
@@ -107,14 +160,20 @@ class GlmFinalizationIntegration(unittest.TestCase):
             with patch('ryt.bridge.open_provider', side_effect=response):
                 result, evidence = execute_agent(Path(os.environ['RYT_OPENCODE_BIN']), data, session,
                     'SYNTHETIC', lambda text: len(text) // 4, timeout_seconds=30, max_calls=10)
-            self.assertEqual(len(requests), 3)
+            self.assertEqual(len(requests), 4)
+            self.assertEqual([(event['tool'], event['status']) for event in evidence['tool_events']],
+                [('read_file', 'success'), ('read_file', 'failed'), ('submit_review', 'success')])
+            self.assertIn('reading tools are closed', json.dumps(requests[2]['messages']))
             self.assertEqual(set(result['coverage']), {'auth.mjs'})
             self.assertEqual(result['review'], review()['review'])
-            self.assertEqual([r['finalization_only'] for r in evidence['provider_requests']], [False, True, True])
+            self.assertEqual([r['finalization_only'] for r in evidence['provider_requests']], [False, True, True, True])
             self.assertIn('ryt_read_file', [t['function']['name'] for t in requests[0]['tools']])
-            self.assertEqual([t['function']['name'] for t in requests[1]['tools']], ['ryt_submit_review'])
+            # The tools stand in front of the conversation: one list for the whole session, or the provider reads it all anew.
+            self.assertEqual(requests[1]['tools'], requests[0]['tools'])
+            for before, after in zip(requests, requests[1:]):
+                self.assertEqual(after['messages'][:len(before['messages'])], before['messages'])
             self.assertEqual(requests[1]['tool_choice'],
                 {'type': 'function', 'function': {'name': 'ryt_submit_review'}})
-            self.assertEqual(requests[2]['tools'], [])
-            self.assertEqual(requests[2]['tool_choice'], 'none')
-            self.assertTrue(any(m['role'] == 'tool' for m in requests[2]['messages']))
+            self.assertEqual(requests[3]['tools'], requests[0]['tools'])
+            self.assertEqual(requests[3]['tool_choice'], 'none')
+            self.assertTrue(any(m['role'] == 'tool' for m in requests[3]['messages']))

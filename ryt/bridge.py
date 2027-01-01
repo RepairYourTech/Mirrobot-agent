@@ -42,7 +42,7 @@ class ThreadingUnixHTTPServer(socketserver.ThreadingMixIn, socketserver.UnixStre
 
 class ProviderBridge:
     def __init__(self, api_key, count_tokens, *, endpoint=None, socket_path=None, profile_id='zai', max_calls=64,
-                 submission_path=None):
+                 submission_path=None, closing_path=None):
         self.profile = profile(profile_id)
         if endpoint is not None and endpoint != self.profile.endpoint:
             raise ValueError('provider endpoint is immutable')
@@ -51,6 +51,8 @@ class ProviderBridge:
         self.max_calls = max_calls
         self.finalizing = False
         self.submission_path = submission_path
+        self.closing_path = closing_path
+        self.notices = []
         self.key = api_key
         self.token = secrets.token_hex(32)
         self.count_tokens = count_tokens
@@ -207,9 +209,11 @@ class ProviderBridge:
         if self.finalizing:
             # Only the trusted MCP server writes this file, after all submission checks.
             submitted = self.submission_path is not None and self.submission_path.is_file()
+            # The tool list stays whole: it stands in front of the messages, so a shorter one made all of the input new.
+            # The tool server refuses the reading tools from here on, because of this file.
+            if self.closing_path is not None:
+                self.closing_path.touch()
             if isinstance(payload.get('tools'), list):
-                payload['tools'] = [tool for tool in payload['tools']
-                    if not submitted and tool.get('function', {}).get('name') == 'ryt_submit_review']
                 payload['tool_choice'] = ('none' if submitted else
                     {'type': 'function', 'function': {'name': 'ryt_submit_review'}})
             notice += (' FINALIZATION PHASE: investigation tools are now closed to reserve context for the '
@@ -222,6 +226,18 @@ class ProviderBridge:
             if submitted:
                 notice += ' The trusted submission was accepted. Read its tool receipt and finish with a brief acknowledgment.'
         return notice
+
+    def replay_notices(self, messages):
+        """Put each notice back where it stood. OpenCode does not keep them, and without them the input is the same as in
+        the call before only up to the first one that is gone."""
+        places = {}
+        for position, digest, notice in self.notices:
+            if position <= len(messages) and sha256(json.dumps(messages[:position], sort_keys=True)) == digest:
+                places.setdefault(position, []).append(notice)
+        result = list(places.get(0, []))
+        for position, message in enumerate(messages, 1):
+            result += [message, *places.get(position, [])]
+        return result
 
     def validate(self, payload):
         if payload.get('model') != self.profile.model or not isinstance(payload.get('messages'), list):
@@ -242,19 +258,26 @@ class ProviderBridge:
         payload.pop('enable_thinking', None)
         payload['max_tokens'] = min(requested, OUTPUT_TOKENS)
         payload['stream_options'] = {'include_usage': True}
-        # A transient trusted budget notice is never a replacement for history.
-        # It is added to this request only; OpenCode retains its full original conversation.
+        # A trusted budget notice is never a replacement for history: OpenCode retains its full original conversation.
         # It stands LAST: its numbers differ in every call, and the provider reuses (and bills at a quarter) only a start
         # that is the same as before. At the front it made 99.5% of the input new, of which 85% was the call before.
+        # The notices of the calls before go back to their places, so each request starts with the whole one before it.
+        # Only the first one holds the standing advice: it stays in the conversation, and room for reading is kept.
+        original = payload['messages']
+        place = len(original), sha256(json.dumps(original, sort_keys=True))
+        payload['messages'] = self.replay_notices(original)
         before_notice = self.count_tokens(json.dumps(payload))
         remaining = CONTEXT_TOKENS - OUTPUT_TOKENS - 1024 - before_notice
         finalization = self.budget_notice(payload, remaining)
-        payload['messages'].append({'role':'system', 'content':
-            f'RYT SESSION CONTEXT: approximately {remaining} input tokens remain after the full '
-            '32K output reservation. Investigate only this session assigned files and relevant '
+        advice = ('' if len(payload['messages']) > len(original) else
+            ' Investigate only this session assigned files and relevant '
             'cross-file contracts. If fewer than 20000 remain, avoid redundant broad reads and '
             'finalize supported findings and file dispositions. Never invent a clean result '
-            'or claim unfinished inspection completed. Do not ask for repeated full repository dumps.' + finalization})
+            'or claim unfinished inspection completed. Do not ask for repeated full repository dumps.')
+        notice = {'role': 'system', 'content':
+            f'RYT SESSION CONTEXT: approximately {remaining} input tokens remain after the full '
+            '32K output reservation.' + advice + finalization}
+        payload['messages'].append(notice)
         # Bound context without secretly clipping/compacting the model's inputs.
         tokens = self.count_tokens(json.dumps(payload))
         if tokens > CONTEXT_TOKENS - OUTPUT_TOKENS - 1024:
@@ -281,6 +304,7 @@ class ProviderBridge:
             if routing is not None:
                 record['provider_routing'] = routing
             self.records.append(record)
+            self.notices.append((*place, notice))
         return record
 
     def observe(self, record, line):

@@ -66,14 +66,16 @@ class OpenCodeIntegration(unittest.TestCase):
             outputs=[json.dumps(p) for p in calls]
             self.assertTrue(any('PROBE_OK' in text for text in outputs),'nested networkless sandbox did not run')
             # RYT issue 5338: a provider bills a request's start at a fraction when it is the request before it. So nothing
-            # that differs from call to call may stand before the conversation: the budget notice is the last message.
+            # that differs from call to call may stand before the conversation: the budget notice is the last message, and
+            # the notices of the calls before stand where they stood then.
             for before,after in zip(calls,calls[1:]):
-                self.assertEqual(after['messages'][:len(before['messages'])-1],before['messages'][:-1])
+                self.assertEqual(after['messages'][:len(before['messages'])],before['messages'])
                 self.assertGreater(len(after['messages']),len(before['messages']))
                 self.assertEqual({k:v for k,v in after.items() if k!='messages'},{k:v for k,v in before.items() if k!='messages'})
-            for payload in calls:
+            for number,payload in enumerate(calls,1):
                 notices=[i for i,m in enumerate(payload['messages']) if 'RYT SESSION CONTEXT' in json.dumps(m)]
-                self.assertEqual(notices,[len(payload['messages'])-1])
+                self.assertEqual(len(notices),number)
+                self.assertEqual(notices[-1],len(payload['messages'])-1)
                 self.assertEqual(payload['messages'][-1]['role'],'system')
                 self.assertIn('Mirrobot',payload['messages'][0]['content'])
 
