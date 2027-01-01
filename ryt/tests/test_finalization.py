@@ -37,17 +37,13 @@ class FinalizationContracts(unittest.TestCase):
                 self.assertEqual('FINALIZATION PHASE' in notice, finalizing)
                 if warned:
                     self.assertIn(f'in about {72000 - tokens} more input tokens', notice)
+                self.assertEqual(len(payload['tools']), 2)
+                self.assertNotIn('tool_choice', payload)
                 if finalizing:
-                    self.assertEqual(len(payload['tools']), 2)
-                    self.assertEqual(payload['tool_choice'],
-                        {'type': 'function', 'function': {'name': 'ryt_submit_review'}})
                     self.assertIn('never invent a clean result', notice)
                     self.assertIn('cannot read a file', notice)
                     bridge.count_tokens = lambda text: 100
                     self.assertTrue(bridge.validate(payload)['finalization_only'])
-                else:
-                    self.assertEqual(len(payload['tools']), 2)
-                    self.assertNotIn('tool_choice', payload)
 
     def test_the_last_calls_are_announced_too(self):
         with ProviderBridge('synthetic', lambda text: 100, max_calls=14) as bridge:
@@ -78,7 +74,8 @@ class FinalizationContracts(unittest.TestCase):
         tools = [{'type': 'function', 'function': {'name': name}} for name in ('ryt_read_file', 'ryt_submit_review')]
         messages = [{'role': 'system', 'content': 'policy'}, {'role': 'user', 'content': 'assigned diffs'}]
         for call in range(calls):
-            yield {'model': 'glm-5.3-flash', 'stream': True, 'messages': copy.deepcopy(messages), 'tools': copy.deepcopy(tools)}
+            yield {'model': 'glm-5.3-flash', 'stream': True, 'messages': copy.deepcopy(messages),
+                'tools': copy.deepcopy(tools), 'tool_choice': 'auto'}
             messages += [{'role': 'assistant', 'content': f'read {call}'}, {'role': 'tool', 'content': f'file {call}'}]
 
     def test_each_request_starts_with_the_whole_one_before_it(self):
@@ -93,7 +90,7 @@ class FinalizationContracts(unittest.TestCase):
                 sent.append(payload)
             self.assertEqual(closed, [False] * 5 + [True] * 9)
             for before, after in zip(sent, sent[1:]):
-                self.assertEqual(after['tools'], before['tools'])
+                self.assertEqual((after['tools'], after['tool_choice']), (before['tools'], 'auto'))
                 self.assertEqual(after['messages'][:len(before['messages'])], before['messages'])
                 self.assertEqual(len(after['messages']), len(before['messages']) + 3)
             notices = [m['content'] for m in sent[-1]['messages'] if 'RYT SESSION CONTEXT' in m['content']]
@@ -114,6 +111,10 @@ class FinalizationContracts(unittest.TestCase):
                     tools.call(name, arguments)
             self.assertFalse(tools.fatal)
             self.assertTrue(tools.call('submit_review', review())['accepted'])
+            # Nothing but its stop ends the session, and no tool opens again until then.
+            for name, arguments in [('read_file', {'path': 'policy.mjs'}), ('submit_review', review())]:
+                with self.assertRaisesRegex(ValueError, 'already finalized'):
+                    tools.call(name, arguments)
 
     def test_a_notice_returns_only_to_the_conversation_it_stood_in(self):
         with ProviderBridge('synthetic', len) as bridge:
@@ -172,8 +173,6 @@ class GlmFinalizationIntegration(unittest.TestCase):
             self.assertEqual(requests[1]['tools'], requests[0]['tools'])
             for before, after in zip(requests, requests[1:]):
                 self.assertEqual(after['messages'][:len(before['messages'])], before['messages'])
-            self.assertEqual(requests[1]['tool_choice'],
-                {'type': 'function', 'function': {'name': 'ryt_submit_review'}})
             self.assertEqual(requests[3]['tools'], requests[0]['tools'])
-            self.assertEqual(requests[3]['tool_choice'], 'none')
+            self.assertEqual([request['tool_choice'] for request in requests], ['auto'] * 4)
             self.assertTrue(any(m['role'] == 'tool' for m in requests[3]['messages']))

@@ -185,11 +185,8 @@ class EngineTerminalCompatibility(unittest.TestCase):
             self.assertIs(evidence['thinking_enabled'], True)
             self.assertIn('ryt_read_file', [tool['function']['name'] for tool in requests[0]['tools']])
             self.assertEqual(requests[1]['tools'], requests[0]['tools'])
-            self.assertEqual(requests[1]['tool_choice'],
-                {'type': 'function', 'function': {'name': 'ryt_submit_review'}})
-            self.assertEqual(requests[2]['tool_choice'], 'none')
             self.assertEqual(requests[2]['tools'], requests[0]['tools'])
-            self.assertEqual(requests[0]['tool_choice'], 'auto')
+            self.assertEqual([request['tool_choice'] for request in requests], ['auto'] * 3)
             self.assertEqual([request['finalization_only'] for request in evidence['provider_requests']], [False, True, True])
 
 
